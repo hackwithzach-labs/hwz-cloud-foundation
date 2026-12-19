@@ -12,6 +12,8 @@ Baseline let the whole internet reach the interface-endpoint security group on 4
 
 Why it matters: an open endpoint SG is a lateral-movement gift, and with no flow logs you cannot answer the one question every incident starts with, which is what talked to what. You cannot investigate traffic you never recorded.
 
+The endpoint SG has no outbound rule, in both profiles. An interface endpoint answers calls from inside the VPC and never starts a connection, and a security group lets the reply out on its own. So `egress = []` removes the allow-all rule AWS adds to every new group, and scanners stop flagging open egress on a group that never needed it.
+
 ## 2. KMS: scope the key and let CloudTrail use it
 
 Flags: `kms_strict_key_policy`, `kms_allow_cloudtrail`
