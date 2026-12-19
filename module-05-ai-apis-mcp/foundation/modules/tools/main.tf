@@ -18,10 +18,37 @@ variable "name_prefix" {
   default = "hwz"
 }
 
+variable "lookup_table_name" {
+  description = "The one DynamoDB table lookup_account may read. Leave null to use <name_prefix>-accounts."
+  type        = string
+  default     = null
+}
+
+variable "ses_sender_identity" {
+  description = "The one SES identity (a verified domain or email address) the email tool may send as. Set it to your own verified identity before you use SES."
+  type        = string
+  default     = "example.com"
+}
+
 locals {
   scoped = var.tool_least_priv ? 1 : 0
   broad  = var.tool_least_priv ? 0 : 1
+
+  account_id   = data.aws_caller_identity.current.account_id
+  region       = data.aws_region.current.region
+  lookup_table = coalesce(var.lookup_table_name, "${var.name_prefix}-accounts")
+
+  # "One table" means this ARN, not "*". Query on an index needs the index ARN.
+  lookup_table_arns = [
+    "arn:aws:dynamodb:${local.region}:${local.account_id}:table/${local.lookup_table}",
+    "arn:aws:dynamodb:${local.region}:${local.account_id}:table/${local.lookup_table}/index/*",
+  ]
+  ses_identity_arn = "arn:aws:ses:${local.region}:${local.account_id}:identity/${var.ses_sender_identity}"
 }
+
+# The scoped roles name exact resources, so they need this account and region.
+data "aws_caller_identity" "current" {}
+data "aws_region" "current" {}
 
 data "aws_iam_policy_document" "assume" {
   statement {
@@ -49,12 +76,12 @@ resource "aws_iam_role_policy" "tool_lookup_account" {
     Statement = [{
       Effect   = "Allow"
       Action   = ["dynamodb:GetItem", "dynamodb:Query"]
-      Resource = "*"
+      Resource = local.lookup_table_arns
     }]
   })
 }
 
-# SCOPED: send_email can only call SES.
+# SCOPED: send_email can only call SES, and only as one sender identity.
 resource "aws_iam_role" "tool_send_email" {
   count              = local.scoped
   name               = "${var.name_prefix}-tool-send-email"
@@ -70,7 +97,7 @@ resource "aws_iam_role_policy" "tool_send_email" {
     Statement = [{
       Effect   = "Allow"
       Action   = ["ses:SendEmail"]
-      Resource = "*"
+      Resource = local.ses_identity_arn
     }]
   })
 }
