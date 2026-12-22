@@ -10,34 +10,67 @@ accept unreviewed: a finished-looking web app with a login, a catalog, a search
 box, reviews, an order history, a cart, a checkout, an admin console and a
 chatbot. It looks done. That is the point.
 
-## Quick start
+## Quick start: one command
+
+This is Project 5 of the AI security projects: find the security holes in AI
+written code. One command sets it up and starts everything.
+
+Windows, from a brand new PowerShell window (change the first line if you
+cloned the repo somewhere else):
+
+```powershell
+cd $HOME\hwz-cloud-foundation\module-07-vibe-coding\widget-store
+.\start-lab.ps1
+```
+
+Mac or Linux:
+
+```bash
+cd ~/hwz-cloud-foundation/module-07-vibe-coding/widget-store
+bash start-lab.sh
+```
+
+On first run it builds its own `.venv`, installs Flask, seeds both store
+databases and runs the scanner's self-test before you trust it. Then it starts
+four processes, waits until each one answers, and prints a table. When every
+row says UP, open:
+
+- <http://127.0.0.1:5117> the code, the prompt and the live scan, side by side
+- <http://127.0.0.1:5117/attack> the live store, with a button for each attack
+
+`.\start-lab.ps1 -Status` (or `bash start-lab.sh --status`) shows what is up.
+`.\start-lab.ps1 -Stop` (or `bash start-lab.sh --stop`) stops only what it started.
+
+Scan from the terminal any time:
 
 ```
-cd module-07-vibe-coding/widget-store
-pip install -r requirements.txt
-python3 seed.py                        # builds both store databases
-python3 appscan/appscan.py --selftest  # prove the gate before you trust it
-python3 visual/app.py                  # the teaching console on 5115
+python appscan/appscan.py weak/app.py       # NAKED, exits 1
+python appscan/appscan.py hardened/app.py   # PASS, exits 0
 ```
 
-Then open <http://127.0.0.1:5115>. The console reads the two real source files
-and runs the real scanner against them on every load, so the numbers on screen
-are the numbers you get on your own machine. Nothing on that page is typed by
-hand.
+## Why the weak store never runs its own last line
+
+`weak/app.py` ends with `app.run(host="0.0.0.0", debug=True)`. That is what
+the assistant wrote, and the scanner is meant to find it. Run as written, it
+would put an injectable store with plaintext passwords on every network your
+laptop joins. So the launchers start it through `run_local.py`, which imports
+the same app and serves it on 127.0.0.1 only. The file you scan is unchanged.
+Do not run `python weak/app.py` directly.
 
 ## See the website, and break it
 
 The code and the scan are one half. The other half is the running store, and
-the console links straight to it. Start the stores and the console:
+the console links straight to it. `start-lab.ps1` or `start-lab.sh` already
+started all four processes. To start one by hand, use `run_local.py`:
 
 ```
-python3 weak/app.py                                                   # port 5200
-WIDGET_LAB_DEV=1 WIDGET_LLM_API_KEY=sk-demo python3 hardened/app.py    # port 5201
-WIDGET_LAB_DEV=1 python3 hardened/admin.py                            # port 5202
-python3 visual/app.py                                                 # port 5115
+python run_local.py weak       # port 5200, 127.0.0.1 only
+python run_local.py hardened   # port 5201 (set WIDGET_LAB_DEV=1 and WIDGET_LLM_API_KEY=sk-demo first)
+python run_local.py admin      # port 5202 (set WIDGET_LAB_DEV=1 first)
+python run_local.py console    # port 5117
 ```
 
-Open <http://127.0.0.1:5115/attack>. The bench proxies the live store through
+Open <http://127.0.0.1:5117/attack>. The bench proxies the live store through
 its own origin, so the frame always renders. A toggle at the top flips the same
 buttons between the weak store and the hardened one. Each control names what it
 does and what the hardened store does instead:
@@ -73,13 +106,13 @@ key it tells you about on boot. In production neither shortcut exists.
 
 | Thing | Port |
 |---|---|
-| Teaching console and live bench (`visual/app.py`) | 5115 |
+| Teaching console and live bench (`visual/app.py`) | 5117 |
 | The vibe-coded store (`weak/app.py`) | 5200 |
 | The hardened storefront (`hardened/app.py`) | 5201 |
 | The hardened admin service (`hardened/admin.py`) | 5202 |
 
-5115 is the lab port for the week, the same way every chapter is 5100 plus the
-chapter number. The admin console on 5202 is a separate service on purpose: that
+The console is on 5117, not 5115: the capstone lab owns 5115 and the pre-deploy
+gate owns 5114, and all of them have to run side by side on a demo day. The admin console on 5202 is a separate service on purpose: that
 separation is one of the controls.
 
 ## What the scanner found

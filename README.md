@@ -67,6 +67,7 @@ git config core.hooksPath .githooks
 | 5. Pillar 2: AI APIs and MCP | 12 | `module-05-ai-apis-mcp` | `:5112` | Ready |
 | 6. Pillar 3: Agentic AI | 13 | `module-06-agentic-ai` | `:5113` | Ready |
 | 7. Pillar 4: Vibe Coding | 14 | `module-07-vibe-coding` | `:5114` | Ready |
+| 7b. Project 5: Find the Security Holes in AI Written Code (Widget Store) | 14 | `module-07-vibe-coding/widget-store` | `:5117`, start with `start-lab.ps1` | Ready |
 | 8. Capstone: all pillars, one foundation | 15 | `module-08-capstone` | `:5115` | Ready |
 
 Module number is chapter number minus 7. Chapter 8 is module 1.

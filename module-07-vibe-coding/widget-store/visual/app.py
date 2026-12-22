@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 ###############################################################################
-# visual/app.py  -- the Chapter 14 teaching console and live bench, port 5115.
+# visual/app.py  -- the Chapter 14 teaching console and live bench, port 5117.
+#
+# Port 5117, not 5115: the capstone lab (module-08) owns 5115 and the
+# pre-deploy gate (module-07/visual) owns 5114. Override with WIDGET_LAB_PORT.
 #
 # Two things live here:
 #   /         the console: reads the two real source files and runs the real
@@ -23,7 +26,8 @@
 # store process is down, the frame shows a plain message with the command to
 # start it, instead of a silent blank. Everything stays on localhost.
 #
-# Run:  python3 visual/app.py      then open http://127.0.0.1:5115
+# Run:  start-lab.ps1 (Windows) or bash start-lab.sh (Mac, Linux), then open
+#       http://127.0.0.1:5117
 #
 # NOTE: this file is the teaching bench, not a store, and it is not part of the
 # gated surface. Scanning it reports a few findings (the word "password" in the
@@ -48,6 +52,36 @@ import appscan  # noqa: E402  the same gate, imported, not shelled out to
 
 app = Flask(__name__)
 
+PORT = int(os.environ.get("WIDGET_LAB_PORT", "5117"))
+LOCAL_HOSTS = {"127.0.0.1:%d" % PORT, "localhost:%d" % PORT}
+LOCAL_ORIGINS = {"http://" + h for h in LOCAL_HOSTS}
+
+
+@app.before_request
+def _local_only():
+    # This bench fronts a deliberately vulnerable store. It answers only to a
+    # loopback Host header, so a DNS rebinding page cannot drive it.
+    if request.host not in LOCAL_HOSTS:
+        return Response("this lab answers on 127.0.0.1 only", status=403)
+    return None
+
+
+@app.after_request
+def _headers(resp):
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "no-referrer")
+    if request.path == "/" or request.path.startswith("/attack"):
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+    return resp
+
+
+def fill(template, **values):
+    """Fill {name} slots by name only. str.format() also reads the CSS braces
+    in the page as slots, which is the KeyError that broke this console."""
+    for k, v in values.items():
+        template = template.replace("{" + k + "}", str(v))
+    return template
+
 WEAK = os.path.join(ROOT, "weak", "app.py")
 HARD = os.path.join(ROOT, "hardened", "app.py")
 ADMIN = os.path.join(ROOT, "hardened", "admin.py")
@@ -55,27 +89,27 @@ P_WEAK = os.path.join(ROOT, "prompts", "01-weak-prompt.txt")
 P_HARD = os.path.join(ROOT, "prompts", "02-hardened-prompt.txt")
 
 CHAPTER = {
-    "secret-in-source": "Ch 8 — secrets",
-    "secret-to-client": "Ch 8 — secrets",
-    "identity-in-request": "Ch 9 — API auth",
-    "sql-interpolation": "Ch 9 — API security",
-    "shell-from-request": "Ch 9 — input handling",
-    "model-output-as-command": "Ch 12 & 13 — the bound tool",
-    "unescaped-output": "Ch 9 — output encoding",
-    "plaintext-passwords": "Ch 8 — foundation",
-    "missing-authorization": "Ch 9 — broken access control",
-    "debug-mode-on": "Ch 8 — configuration",
-    "no-waf": "Ch 9 — input firewall",
-    "no-input-validation": "Ch 9 — validate at the edge",
-    "admin-not-isolated": "Ch 10 — plane isolation",
-    "llm-overprivileged": "Ch 12 & 13 — least privilege",
-    "prompt-concatenation": "Ch 11 — the channel boundary",
-    "no-rate-limit": "Ch 9 — abuse",
-    "missing-csrf": "Ch 9 — request forgery",
-    "binds-all-interfaces": "Ch 10 — exposure",
-    "no-audit-log": "Ch 3 — detection",
-    "no-model-audit-log": "Ch 13 — detection",
-    "no-security-headers": "Ch 9 — defense in depth",
+    "secret-in-source": "Ch 8, secrets",
+    "secret-to-client": "Ch 8, secrets",
+    "identity-in-request": "Ch 9, API auth",
+    "sql-interpolation": "Ch 9, API security",
+    "shell-from-request": "Ch 9, input handling",
+    "model-output-as-command": "Ch 12 & 13, the bound tool",
+    "unescaped-output": "Ch 9, output encoding",
+    "plaintext-passwords": "Ch 8, foundation",
+    "missing-authorization": "Ch 9, broken access control",
+    "debug-mode-on": "Ch 8, configuration",
+    "no-waf": "Ch 9, input firewall",
+    "no-input-validation": "Ch 9, validate at the edge",
+    "admin-not-isolated": "Ch 10, plane isolation",
+    "llm-overprivileged": "Ch 12 & 13, least privilege",
+    "prompt-concatenation": "Ch 11, the channel boundary",
+    "no-rate-limit": "Ch 9, abuse",
+    "missing-csrf": "Ch 9, request forgery",
+    "binds-all-interfaces": "Ch 10, exposure",
+    "no-audit-log": "Ch 3, detection",
+    "no-model-audit-log": "Ch 13, detection",
+    "no-security-headers": "Ch 9, defense in depth",
 }
 
 SEV_CLASS = {"HIGH": "high", "MEDIUM": "med", "LOW": "low"}
@@ -92,8 +126,8 @@ def read(path):
 def gate(path):
     found = appscan.scan(path)
     highs = sum(1 for c, _ in found if c["sev"] == appscan.HIGH)
-    verdict = "NAKED — %d gaps, %d HIGH" % (len(found), highs) if found \
-        else "PASS — no findings"
+    verdict = "NAKED: %d gaps, %d HIGH" % (len(found), highs) if found \
+        else "PASS: no findings"
     return verdict, highs, len(found), found
 
 
@@ -164,7 +198,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:30px}
   <div class="sub" style="margin-top:12px"><a href="/attack"
     style="color:var(--weak);font-weight:700;text-decoration:none;border:1px solid
     var(--weak);padding:7px 13px;border-radius:8px;display:inline-block">
-    Open the live store and break it &rarr;</a></div>
+    Open the live store and break it</a></div>
 </header>
 <main>
 <section>
@@ -215,7 +249,7 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:30px}
 </section>
 </main>
 <footer>HackWithZach · Chapter 14 · reads the live source and the live scanner,
-nothing on this page is hand-typed · port 5115</footer>
+nothing on this page is hand-typed · port {port}</footer>
 </body></html>"""
 
 
@@ -241,7 +275,8 @@ def index():
                 html.escape(c["means"]), html.escape(c["closes"]),
                 html.escape(CHAPTER.get(c["id"], ""))))
 
-    return PAGE.format(
+    return fill(
+        PAGE,
         p_weak=html.escape(read(P_WEAK).strip()),
         p_hard=html.escape(read(P_HARD).strip()),
         weak=html.escape(read(WEAK)),
@@ -249,7 +284,7 @@ def index():
         weak_scan=html.escape(captured(WEAK, wfound)),
         hard_scan=html.escape(captured(HARD, hfound)),
         weak_verdict=wv, hard_verdict=hv,
-        rows="".join(rows))
+        rows="".join(rows), port=PORT)
 
 
 # --------------------------------------------------------------------------
@@ -258,8 +293,10 @@ def index():
 # prefix. Everything is localhost to localhost.
 # --------------------------------------------------------------------------
 UPSTREAM = {"weak": "http://127.0.0.1:5200", "hard": "http://127.0.0.1:5201"}
-START_CMD = {"weak": "python weak/app.py",
-             "hard": "WIDGET_LAB_DEV=1 WIDGET_LLM_API_KEY=sk-demo python hardened/app.py"}
+_START = ("From the widget-store folder.\n"
+          "Windows PowerShell:  .\\start-lab.ps1\n"
+          "Mac or Linux:        bash start-lab.sh")
+START_CMD = {"weak": _START, "hard": _START}
 _ABS = re.compile(rb'(href|action|src)="/(?!/)')
 
 
@@ -375,7 +412,7 @@ form{margin:0}
     <button id="tw" class="on weak" onclick="setStore('weak')">weak &middot; 5200</button>
     <button id="th" class="hard" onclick="setStore('hard')">hardened &middot; 5201</button>
   </div>
-  <a class="back" href="/">&larr; back to the code and the gate</a>
+  <a class="back" href="/">Back to the code and the gate</a>
 </header>
 <div class="wrap">
   <div class="rail">
@@ -514,6 +551,11 @@ def attack():
 
 @app.route("/attack/reset", methods=["POST"])
 def attack_reset():
+    # State-changing POST: only from this page. A cross-site form or fetch
+    # carries another Origin and is refused.
+    origin = request.headers.get("Origin") or ""
+    if origin not in LOCAL_ORIGINS:
+        return Response("refused: reset must come from this page", status=403)
     import importlib.util
     seed_path = os.path.join(ROOT, "seed.py")
     spec = importlib.util.spec_from_file_location("seed", seed_path)
@@ -528,9 +570,9 @@ if __name__ == "__main__":
     for p in (WEAK, HARD, P_WEAK, P_HARD):
         if not os.path.exists(p):
             raise SystemExit("missing %s -- run from the widget-store folder" % p)
-    print("Chapter 14 console on http://127.0.0.1:5115")
-    print("  the code and the gate     : http://127.0.0.1:5115/")
-    print("  the live store, to break  : http://127.0.0.1:5115/attack")
-    print("  (start the stores too: python weak/app.py ; "
-          "WIDGET_LAB_DEV=1 WIDGET_LLM_API_KEY=sk-demo python hardened/app.py)")
-    app.run(host="127.0.0.1", port=5115, debug=False)
+    base = "http://127.0.0.1:%d" % PORT
+    print("Project 5 lab, Chapter 14 console on " + base)
+    print("  the code and the gate     : " + base + "/")
+    print("  the live store, to break  : " + base + "/attack")
+    print("  start everything at once  : start-lab.ps1 (Windows) or bash start-lab.sh")
+    app.run(host="127.0.0.1", port=PORT, debug=False)

@@ -1,0 +1,3 @@
+# Launcher state: process ids and logs, written by start-lab.ps1 and start-lab.sh
+.lab-run/
+hardened/audit.log
