@@ -157,7 +157,14 @@ widget-store/
     guardrails.py         input validation, output encoding, the assistant's role
     audit.py              the structured audit log
   appscan/appscan.py      the gate: reads source, exits non-zero on a HIGH
+  tests/test_waf.py       proves the firewall passes real browsers and blocks real injection
   visual/app.py           the teaching console and the live bench
+```
+
+Run the firewall tests from the widget-store folder:
+
+```
+python -m unittest discover -s tests -v
 ```
 
 ## One way this lab is not faithful to reality, stated honestly
