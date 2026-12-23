@@ -82,6 +82,15 @@ when a real bug slips through. Prompt-injection hits on the assistant's own inpu
 field are logged but passed through to the capability boundary rather than
 keyword-blocked, so the lab does not teach that a keyword filter is security.
 
+**Tested against normal traffic too (Dec 2026):** the first command-injection
+rule matched any semicolon followed by a word. Every browser User-Agent has one
+("Windows NT 10.0; Win64; x64"), and so does Windows PowerShell 5.1, so the
+hardened store and admin refused every browser and the Windows launcher with a
+403. The rule now needs a shell separator followed by a command, or shell
+expansion syntax. `tests/test_waf.py` checks real browsers, PowerShell and
+normal shop text pass, and real injection payloads are still refused. A WAF
+rule that blocks your own customers is a broken control, not a strict one.
+
 ## 8. Input validation at the edge, output encoding at the sink
 
 `guardrails.py` holds the validators (`require_int`, `clean_str`) and the one

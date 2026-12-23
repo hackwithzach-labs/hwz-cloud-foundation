@@ -31,9 +31,12 @@ $Labs = @(
 )
 
 function Test-Answers([string]$Url) {
-    # 2xx or 3xx counts as up; the stores redirect to their login page.
+    # Follows redirects (the stores send / to their login page) and counts a
+    # final 2xx as up. Redirects are followed on purpose: with
+    # -MaximumRedirection 0, Windows PowerShell 5.1 raises an error on a 302
+    # that carries no response, so a healthy store would read as down.
     try {
-        $r = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 3 -MaximumRedirection 0 -ErrorAction Stop
+        $r = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
         return ($r.StatusCode -ge 200 -and $r.StatusCode -lt 400)
     } catch {
         $resp = $_.Exception.Response
