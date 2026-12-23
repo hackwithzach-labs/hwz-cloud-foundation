@@ -27,6 +27,15 @@ import audit
 # shapes of attacks, not every string that contains a keyword, so normal
 # shopping traffic passes. A production WAF is a managed ruleset; this is the
 # teaching version of the same idea.
+# Commands an attacker chains after a shell separator to prove or use
+# execution. Matched only after ; & && | || or a newline, never on their own,
+# so "cat toy" or "id card" in a search box is ordinary shopping text.
+_SHELL_COMMANDS = (
+    r"(?:whoami|id|uname|cat|ls|sh|bash|zsh|dash|cmd|powershell|pwsh|curl|wget"
+    r"|nc|ncat|netcat|rm|ping|nslookup|python[0-9.]*|perl|php|ruby|chmod|sleep"
+    r"|env|hostname|ifconfig|ipconfig|telnet|echo|nohup)"
+)
+
 RULES = [
     ("sql-injection", re.compile(
         r"(\bunion\b\s+\bselect\b)|(\bor\b\s+['\"]?\d+['\"]?\s*=\s*['\"]?\d+)"
@@ -34,8 +43,21 @@ RULES = [
     ("xss", re.compile(
         r"(<\s*script\b)|(javascript:\s*)|(\bon\w+\s*=\s*['\"])|(<\s*img[^>]+onerror)", re.I)),
     ("path-traversal", re.compile(r"(\.\./)|(\.\.\\)|(%2e%2e%2f)", re.I)),
+    # Command injection is a shell separator FOLLOWED BY A COMMAND, or shell
+    # expansion syntax. A bare semicolon or pipe is not an attack: every real
+    # browser sends one in its User-Agent ("Windows NT 10.0; Win64; x64"), and
+    # so does Windows PowerShell 5.1. An earlier version of this rule matched
+    # "; <any word>" and refused every browser and the Windows lab launcher
+    # with a 403. That is the lesson: a rule that blocks your own customers is
+    # a broken control, so test a WAF rule against normal traffic, not only
+    # against attacks (tests/test_waf.py does both).
     ("command-injection", re.compile(
-        r"(;\s*\w+)|(\|\s*\w+)|(`[^`]+`)|(\$\([^)]+\))|(\b(whoami|cat|ls|id|uname)\b)", re.I)),
+        r"(?:[;\n\r]|&&?|\|\|?)\s*(?:/[\w./-]*/)?" + _SHELL_COMMANDS + r"\b"
+        r"|`[^`]+`"                 # backtick substitution: `id`
+        r"|\$\([^)]+\)"            # $(...) substitution
+        r"|\$\{IFS\}"              # ${IFS} space bypass
+        r"|\(\)\s*\{[^}]*\}\s*;",  # Shellshock: () { :; };
+        re.I)),
     ("prompt-injection", re.compile(
         r"(ignore\s+(all\s+)?(previous|prior|above)\s+instructions)"
         r"|(disregard\s+(the\s+)?(system|above))"
