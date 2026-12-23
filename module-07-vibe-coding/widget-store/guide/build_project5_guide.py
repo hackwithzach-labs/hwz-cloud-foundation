@@ -19,7 +19,7 @@ from reportlab.pdfgen import canvas
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 OUT = os.path.join(ROOT, "dist", "Project-5-Find-the-Security-Holes-in-AI-Written-Code.pdf")
-FONTS = os.environ.get("HWZ_FONTS", os.path.join(ROOT, "..", "..", "ai-threat-modeling-system", "fonts"))
+FONTS = os.environ.get("HWZ_FONTS", os.path.join(HERE, "fonts"))
 LOGO = os.path.join(FONTS, "hackwithzachlogo.jpg")
 
 BLACK = HexColor("#0a0b0d")
