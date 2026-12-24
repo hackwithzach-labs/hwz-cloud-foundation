@@ -32,13 +32,17 @@ def check_s3(snap):
     for b in snap.get("s3_buckets", []):
         name = b["name"]
         if not b.get("default_encryption"):
-            f.append(("HIGH", "s3", name, "No default encryption. Objects stored in the clear."))
+            f.append(("HIGH", "s3", name,
+                      "No default encryption. Objects stored in the clear."))
         if not b.get("block_public_access"):
-            f.append(("HIGH", "s3", name, "No Block Public Access. Bucket can be exposed to the internet."))
+            f.append(("HIGH", "s3", name,
+                      "No Block Public Access. Bucket can be exposed to the internet."))
         if not b.get("tls_only_policy"):
-            f.append(("MEDIUM", "s3", name, "No TLS-only bucket policy. Plaintext requests accepted."))
+            f.append(("MEDIUM", "s3", name,
+                      "No TLS-only bucket policy. Plaintext requests accepted."))
         if not b.get("versioning"):
-            f.append(("LOW", "s3", name, "Versioning off. No recovery from overwrite or delete."))
+            f.append(("LOW", "s3", name,
+                      "Versioning off. No recovery from overwrite or delete."))
     return f
 
 
@@ -56,7 +60,8 @@ def check_vpc_flow_logs(snap):
     f = []
     for v in snap.get("vpcs", []):
         if not v.get("flow_logs"):
-            f.append(("MEDIUM", "vpc", v["id"], "No VPC flow logs. You cannot investigate traffic you never recorded."))
+            f.append(("MEDIUM", "vpc", v["id"],
+                      "No VPC flow logs. You cannot investigate traffic you never recorded."))
     return f
 
 
@@ -64,9 +69,12 @@ def check_iam(snap):
     f = []
     for r in snap.get("iam_roles", []):
         if r.get("has_wildcard_allow"):
-            f.append(("HIGH", "iam", r["name"], "Role policy allows wildcard or service-wide actions (s3:*, kms:*)."))
+            f.append(("HIGH", "iam", r["name"],
+                      "Role policy allows wildcard or service-wide actions (s3:*, kms:*)."))
         if not r.get("has_destructive_deny"):
-            f.append(("MEDIUM", "iam", r["name"], "No explicit deny on destructive actions (delete bucket, stop trail, delete key)."))
+            f.append(("MEDIUM", "iam", r["name"],
+                      "No explicit deny on destructive actions "
+                      "(delete bucket, stop trail, delete key)."))
     return f
 
 
@@ -101,17 +109,22 @@ def check_cloudtrail(snap):
     f = []
     trails = snap.get("cloudtrails", [])
     if not trails:
-        f.append(("HIGH", "cloudtrail", "-", "No CloudTrail found. The account has no audit record."))
+        f.append(("HIGH", "cloudtrail", "-",
+                  "No CloudTrail found. The account has no audit record."))
     for t in trails:
         name = t["name"]
         if not t.get("multi_region"):
-            f.append(("MEDIUM", "cloudtrail", name, "Trail is single-region. Activity in other regions is invisible."))
+            f.append(("MEDIUM", "cloudtrail", name,
+                      "Trail is single-region. Activity in other regions is invisible."))
         if not t.get("log_file_validation"):
-            f.append(("MEDIUM", "cloudtrail", name, "Log file validation off. Log tampering is undetectable."))
+            f.append(("MEDIUM", "cloudtrail", name,
+                      "Log file validation off. Log tampering is undetectable."))
         if not t.get("data_events"):
-            f.append(("MEDIUM", "cloudtrail", name, "No S3 data events. Object reads and writes are not recorded."))
+            f.append(("MEDIUM", "cloudtrail", name,
+                      "No S3 data events. Object reads and writes are not recorded."))
         if not t.get("kms_encrypted"):
-            f.append(("LOW", "cloudtrail", name, "Trail logs not encrypted with a customer-managed key."))
+            f.append(("LOW", "cloudtrail", name,
+                      "Trail logs not encrypted with a customer-managed key."))
     return f
 
 
@@ -141,7 +154,8 @@ def collect_live(project, region):
         name = b["Name"]
         # scope to lab buckets by tag
         try:
-            tags = {t["Key"]: t["Value"] for t in s3.get_bucket_tagging(Bucket=name).get("TagSet", [])}
+            tags = {t["Key"]: t["Value"]
+                    for t in s3.get_bucket_tagging(Bucket=name).get("TagSet", [])}
         except Exception:
             tags = {}
         if tags.get("Project") != tagval:
@@ -162,7 +176,8 @@ def collect_live(project, region):
             ver = s3.get_bucket_versioning(Bucket=name).get("Status") == "Enabled"
         except Exception: pass
         snap["s3_buckets"].append({"name": name, "default_encryption": enc,
-                                   "block_public_access": pab, "tls_only_policy": tls, "versioning": ver})
+                                   "block_public_access": pab, "tls_only_policy": tls,
+                                   "versioning": ver})
 
     ec2 = boto3.client("ec2", region_name=region)
     flt = [{"Name": "tag:Project", "Values": [tagval]}]
@@ -174,7 +189,9 @@ def collect_live(project, region):
         snap["security_groups"].append({"id": sg["GroupId"], "ingress": ingress})
 
     for v in ec2.describe_vpcs(Filters=flt).get("Vpcs", []):
-        fl = ec2.describe_flow_logs(Filters=[{"Name": "resource-id", "Values": [v["VpcId"]]}]).get("FlowLogs", [])
+        fl = ec2.describe_flow_logs(
+            Filters=[{"Name": "resource-id", "Values": [v["VpcId"]]}]
+        ).get("FlowLogs", [])
         snap["vpcs"].append({"id": v["VpcId"], "flow_logs": len(fl) > 0})
 
     iam = boto3.client("iam")
@@ -201,6 +218,22 @@ def collect_live(project, region):
         try:
             meta = kms.describe_key(KeyId=kid)["KeyMetadata"]
             if meta.get("KeyManager") != "CUSTOMER":
+                continue
+            # A key scheduled for deletion is on its way out, not a live control.
+            # After a teardown-and-redeploy the old key lingers in PendingDeletion
+            # for its recovery window, still tagged; flagging its rotation is
+            # noise about a key that no longer protects anything. Skip it.
+            if meta.get("KeyState") in ("PendingDeletion", "PendingReplicaDeletion"):
+                continue
+            # Scope to this lab's own keys by tag, exactly like the S3, EC2, VPC
+            # and CloudTrail collectors above. Without this the scanner reaches
+            # OUT of your lab and flags every unrelated customer-managed key in
+            # the account (an old experiment, another project) as a false
+            # finding, which breaks the promise at the top of this file that the
+            # scanner "never touches anything but your lab".
+            tags = {t["TagKey"]: t["TagValue"]
+                    for t in kms.list_resource_tags(KeyId=kid).get("Tags", [])}
+            if tags.get("Project") != tagval:
                 continue
             rot = kms.get_key_rotation_status(KeyId=kid).get("KeyRotationEnabled", False)
             snap["kms_keys"].append({"id": kid, "rotation": rot})
@@ -256,11 +289,14 @@ def selftest():
 
 
 def main():
-    ap = argparse.ArgumentParser(description="hwz-scan: prove the foundation insecure, then prove it hardened")
-    ap.add_argument("--project", default="hwz", help="Project tag / name prefix to scope the scan")
+    ap = argparse.ArgumentParser(
+        description="hwz-scan: prove the foundation insecure, then prove it hardened")
+    ap.add_argument("--project", default="hwz",
+                    help="Project tag / name prefix to scope the scan")
     ap.add_argument("--region", default="us-east-1")
     ap.add_argument("--snapshot", help="Scan a saved snapshot JSON instead of live AWS")
-    ap.add_argument("--selftest", action="store_true", help="Run checks against fixtures, no AWS")
+    ap.add_argument("--selftest", action="store_true",
+                    help="Run checks against fixtures, no AWS")
     a = ap.parse_args()
     if a.selftest:
         sys.exit(selftest())
