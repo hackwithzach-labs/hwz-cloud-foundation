@@ -71,6 +71,11 @@ resource "aws_route_table_association" "private" {
 
 # Security group for interface VPC endpoints. In baseline the ingress CIDR is
 # the whole internet (weak). In hardened it is the VPC CIDR only.
+#
+# No outbound rule, in either profile. An interface endpoint answers calls from
+# inside the VPC; it never starts a connection of its own, and a security group
+# lets the reply out by itself. `egress = []` removes the allow-all rule AWS
+# adds to every new group, so nothing behind this group can reach out.
 resource "aws_security_group" "endpoint" {
   name        = "${var.name_prefix}-endpoint-sg"
   description = "Interface endpoint access on 443"
@@ -84,12 +89,7 @@ resource "aws_security_group" "endpoint" {
     cidr_blocks = [var.endpoint_ingress_cidr]
   }
 
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
+  egress = []
 
   tags = { Name = "${var.name_prefix}-endpoint-sg" }
 }
