@@ -3,14 +3,14 @@
 #
 # Everything here is gated on var.detections_enabled. In the WEAK (blind)
 # profile nothing below exists: no alert path, no metric filters, no rules, no
-# GuardDuty, no Config, no Security Hub. That is the state hwz-detect proves is
+# GuardDuty, no Config, no Security Hub CSPM. That is the state hwz-detect proves is
 # blind. Flip the flag and the whole SOC comes up on top of the already-hardened
 # foundation.
 #
 # Three detection surfaces, matched to what the foundation actually provides:
 #   APP LAYER      CloudWatch metric filters + alarms on the app log group
 #   CONTROL PLANE  EventBridge rules on CloudTrail management events
-#   BEHAVIORAL     GuardDuty; plus AWS Config (posture/drift) and Security Hub
+#   BEHAVIORAL     GuardDuty; plus AWS Config (posture/drift) and Security Hub CSPM
 #
 # One alert path (SNS) receives all of them. The student subscribes their own
 # email via var.alert_email and confirms it; nothing here hardcodes a recipient.
@@ -140,7 +140,7 @@ resource "aws_cloudwatch_metric_alarm" "cost_cap_breach" {
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
-  alarm_description   = "A 429 cost-cap rejection fired. Someone is pushing on the unbounded-consumption limit (LLM10)."
+  alarm_description   = "A 429 cost-cap rejection fired. Someone is pushing on the unbounded-consumption limit (LLM06)."
   alarm_actions       = [aws_sns_topic.alerts[0].arn]
   tags                = { Project = var.project }
 }
@@ -374,7 +374,7 @@ resource "aws_config_config_rule" "sg_open" {
 }
 
 # --------------------------------------------------------------------------
-# ONE VIEW: Security Hub aggregates GuardDuty and Config into a single console.
+# ONE VIEW: Security Hub CSPM aggregates GuardDuty and Config into a single console.
 # --------------------------------------------------------------------------
 resource "aws_securityhub_account" "this" {
   count = local.on

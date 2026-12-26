@@ -65,8 +65,8 @@ variable "log_retention_days" {
 # 2. Security posture flags  (weak in baseline.tfvars, strong in hardened.tfvars)
 # ---------------------------------------------------------------------------
 
-variable "ssh_ingress_cidr" {
-  description = "Who can reach the endpoint security group on 443/22. WEAK = 0.0.0.0/0. STRONG = the VPC CIDR or your IP."
+variable "https_ingress_cidr" {
+  description = "Who can reach the interface-endpoint security group on 443 (HTTPS). WEAK = 0.0.0.0/0. STRONG = the VPC CIDR or your IP."
   type        = string
   default     = "0.0.0.0/0"
 }

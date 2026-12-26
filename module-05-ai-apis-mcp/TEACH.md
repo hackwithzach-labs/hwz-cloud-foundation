@@ -1,9 +1,9 @@
-# TEACH — Module 5: AI APIs and MCP (Pillar 2)
+# TEACH: Module 5: AI APIs and MCP (Pillar 2)
 
 Start with the end in mind. By the end, the student has given a model tools
 through an MCP server, deployed it unlocked, watched it become a confused deputy
-holding real credentials — deleting an account, exfiltrating creds via SSRF,
-obeying a poisoned tool result — and then locked every door so each abuse dies
+holding real credentials, deleting an account, exfiltrating creds via SSRF,
+obeying a poisoned tool result, and then locked every door so each abuse dies
 somewhere different. This is the code behind **Chapter 12**, and it runs the
 locked loop: deploy insecure, scan, attack, harden, scan, attack, review logs.
 
@@ -20,7 +20,7 @@ prompt.
 ## > COST SAFETY
 
 The tool-abuse harness (`attack/toolattack.py`) runs against MOCK tools and a
-mock MCP — demonstrating `delete_account` or the SSRF fetch costs nothing and
+mock MCP, demonstrating `delete_account` or the SSRF fetch costs nothing and
 touches nothing real. `scan/scan.py --selftest` and `guard/toolguard.py
 --selftest` prove the logic offline with no AWS. Tools deploy as Lambda with no
 idle cost; Bedrock stays on-demand per token; tear down at session end.

@@ -13,7 +13,7 @@ environment = "lab"
 region      = "us-east-1"
 
 # Lock the endpoint SG to the VPC itself. Nothing from the open internet.
-ssh_ingress_cidr               = "10.20.0.0/16"
+https_ingress_cidr             = "10.20.0.0/16"
 vpc_flow_logs                  = true
 s3_block_public_access         = true
 s3_default_encryption          = true

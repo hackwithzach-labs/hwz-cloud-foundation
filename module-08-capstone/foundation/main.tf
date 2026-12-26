@@ -27,7 +27,7 @@ provider "aws" {
 }
 
 # ---------------------------------------------------------------------------
-# Chapter 8 — the cloud foundation, every control pinned strong.
+# Chapter 8, the cloud foundation, every control pinned strong.
 # ---------------------------------------------------------------------------
 module "foundation" {
   source = "../../module-01-cloud-foundation/foundation"
@@ -38,6 +38,12 @@ module "foundation" {
 
   # Pinned. A capstone that could stand up a weak foundation by accident would
   # teach the opposite of the lesson.
+  # Endpoint access is the VPC only, the same value Chapters 9 to 11 pin.
+  # The interface endpoints sit in private subnets, so their callers are the
+  # workloads inside this VPC. 0.0.0.0/0 here would let any network that can
+  # route into the VPC reach Bedrock and Secrets Manager on 443.
+  https_ingress_cidr             = "10.20.0.0/16"
+  kms_allow_cloudtrail           = true
   s3_default_encryption          = true
   s3_block_public_access         = true
   s3_enforce_tls                 = true
@@ -46,7 +52,6 @@ module "foundation" {
   iam_deny_destructive           = true
   iam_scope_workload             = true
   kms_strict_key_policy          = true
-  kms_allow_cloudtrail           = true # the encrypted trail below needs this grant
   cloudtrail_multi_region        = true
   cloudtrail_log_file_validation = true
   cloudtrail_data_events         = true
@@ -54,7 +59,7 @@ module "foundation" {
 }
 
 # ---------------------------------------------------------------------------
-# Chapter 9 — the private Bedrock path and the scoped API role.
+# Chapter 9, the private Bedrock path and the scoped API role.
 # ---------------------------------------------------------------------------
 module "api" {
   source = "../../module-02-api-security/foundation/modules/api"

@@ -69,18 +69,20 @@ git config core.hooksPath .githooks
 | 7. Pillar 4: Vibe Coding | 14 | `module-07-vibe-coding` | `:5114` | Ready |
 | 7b. Project 5: Find the Security Holes in AI Written Code (Widget Store) | 14 | `module-07-vibe-coding/widget-store` | `:5117`, start with `start-lab.ps1` | Ready |
 | 8. Capstone: all pillars, one foundation | 15 | `module-08-capstone` | `:5115` | Ready |
+| Lab Console: every module on one screen | 16 | `hwz-lab-console` | `:5116` | Ready |
 
 Module number is chapter number minus 7. Chapter 8 is module 1.
 
 ## Two ways to run every lab
 
-Each module ships a **CLI lab** — deploy weak, scan, harden, scan again, with an
-offline `--selftest` — and a **visual lab**, a small browser console under
+Each module ships a **CLI lab**, deploy weak, scan, harden, scan again, with an
+offline `--selftest`, and a **visual lab**, a small browser console under
 `visual/` that renders what that module's own scanner returns. The console runs
 no checks of its own; it imports the scanner. One scanner, two renderings, so
 the browser and the terminal cannot disagree with each other.
 
-Ports are `5100 + chapter number`, so no two visual labs collide.
+Ports are `5100 + chapter number`, 5108 to 5116, so no two visual labs collide.
+The unified Lab Console (`hwz-lab-console/app.py`) runs on 5116.
 
 ```bash
 cd module-01-cloud-foundation/visual
@@ -91,8 +93,8 @@ python app.py            # http://localhost:5108
 ## The shared indirect-injection lab
 
 `module-04-llm-security/visual/` is Chapter 11's visual lab and the one lab that
-is *shared*. It is the canonical indirect prompt-injection exercise — the one
-from the video — and Pillars 2, 3 and 4 reference it instead of forking four
+is *shared*. It is the canonical indirect prompt-injection exercise, the one
+from the video, and Pillars 2, 3 and 4 reference it instead of forking four
 copies that drift apart. It runs offline with nothing installed:
 
 ```bash

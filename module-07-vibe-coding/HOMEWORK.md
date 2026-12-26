@@ -1,4 +1,4 @@
-# Chapter 14 homework — build the gate, then try to sneak past it
+# Chapter 14 homework: build the gate, then try to sneak past it
 
 **1. Catch the AI.** Ask an assistant to generate a Terraform module for "an S3
 bucket and a role to use it." Accept it unedited. Save it beside
@@ -24,7 +24,7 @@ pre-commit hook blocks an inline key, and add any SCA tool that flags a
 known-vulnerable package.
 
 **5. Try to sneak one past.** Now play attacker against your own gate. Get the
-assistant to generate something insecure in a way the scanner misses — a
+assistant to generate something insecure in a way the scanner misses, a
 subtly-scoped-but-still-too-broad policy, a secret in an unusual field, a
 `block_public_access` with three of four switches on. Whatever slips through is
 a new rule you add to the scanner.

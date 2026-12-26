@@ -18,7 +18,8 @@ audience, rejecting a mismatch with 403.
 
 Why it matters: a token is scoped to a purpose. A model API that accepts any
 token turns every other token in your system into a key to the model. This is
-the confused-deputy shape, and it is the authorization half of LLM06.
+the confused-deputy shape, and it is the authorization half of LLM03 Excessive
+Agency.
 
 ## 2. JSON Schema on the body
 
@@ -29,7 +30,8 @@ bounded length, `max_tokens` is an integer within the per-request ceiling. Out
 of bounds is a 400 before the model is ever called.
 
 Why it matters: unbounded input is unbounded cost and unpredictable behavior.
-Validation is the cheapest control here and it closes LLM05 and starves the
+Validation is the cheapest control here, it is the input half of LLM06
+Unbounded Consumption (unbounded input is unbounded cost), and it starves the
 cost-bomb attack of its oversized payload.
 
 ## 3. Per-token rate AND cost cap
@@ -40,7 +42,7 @@ Baseline has no limit. Hardened tracks, per token, request count in a rolling
 window and cumulative estimated spend, refusing with 429 (rate) or 402 (cost)
 once either ceiling is crossed.
 
-Why it matters: this is the control that shows up on the invoice. LLM10
+Why it matters: this is the control that shows up on the invoice. LLM06
 Unbounded Consumption is the leading reason production AI gets rolled back. A
 cap per identity means one abusive caller cannot spend the whole budget or
 starve every other user.

@@ -23,7 +23,7 @@ layer, the API app, is what starts weak. Its weakness lives in one file,
 | 4. Structured audit logging | unparseable string | one JSON line per request |
 
 Each control maps to one attack in `attack/attack.py` and one OWASP LLM Top 10
-item: A1->LLM06, A2->LLM05, A3->LLM10, A4 is the detection gap.
+item (2026 edition): A1->LLM03, A2->LLM06, A3->LLM06, A4 is the detection gap.
 
 ## The loop
 

@@ -1,4 +1,4 @@
-# Chapter 14 — Pre-Deploy Gate (visual lab)
+# Chapter 14: Pre-Deploy Gate (visual lab)
 
 ```bash
 pip install -r requirements.txt
@@ -32,8 +32,8 @@ disagree, because there is only one thing to disagree with.
 
 Every other console in this course carries one, because every other console can
 read a real account and must never let a sample pass itself off as your
-infrastructure. This pillar has no account by design — the artifact has not
-been applied yet, and that is the entire point — so there is nothing for the
+infrastructure. This pillar has no account by design, the artifact has not
+been applied yet, and that is the entire point, so there is nothing for the
 badge to distinguish.
 
 Terminal equivalent: `python scan/scan.py --snapshot scan/fixtures/ai-generated-insecure.json`

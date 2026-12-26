@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-hwz-emit  —  generate the app-layer signal the detection chain is built to catch.
+hwz-emit: generate the app-layer signal the detection chain is built to catch.
 
 WHY THIS EXISTS
 ---------------
@@ -98,7 +98,7 @@ def build_batch(burst="all"):
                 ev.append(_line(401, "Invalid token", "attacker_mallory"))
 
     if burst in ("all", "costcap"):
-        # LLM10 unbounded consumption: the caller is pushing the rate cap.
+        # LLM06 unbounded consumption: the caller is pushing the rate cap.
         for _ in range(N_COSTCAP):
             ev.append(_line(429, "Rate cap exceeded", "attacker_mallory"))
 
@@ -139,7 +139,7 @@ def console_map(wired, unauth, costcap):
     rule = "  " + "─" * 62
     print()
     print(rule)
-    print("  LAB CONSOLE MAP  —  what you just saw, on the chart")
+    print("  LAB CONSOLE MAP: what you just saw, on the chart")
     print(rule)
     print(f"  Card   : {CONSOLE_CARD}   (Chapter 10  ·  Pillar: Cloud)")
     if wired:
@@ -147,12 +147,12 @@ def console_map(wired, unauth, costcap):
         print(f"  Match  : {unauth} unauthorized + {costcap} cost-cap event(s) emitted into a")
         print("           log group that IS being counted. Both alarms cross threshold")
         print("           inside one 60s period and publish to the alert topic.")
-        print("  Next   : CloudWatch > Alarms — watch them go ALARM, then check your inbox.")
+        print("  Next   : CloudWatch > Alarms, watch them go ALARM, then check your inbox.")
     else:
         print(f'  State  : WEAK      · red     Console verdict: "{CONSOLE_WEAK}"')
         print(f"  Match  : {unauth} unauthorized + {costcap} cost-cap event(s) are now written")
         print("           down in the log group, and NOTHING counted them. The evidence")
-        print("           exists and no one was paged — which is what the red card shows.")
+        print("           exists and no one was paged, which is what the red card shows.")
         print("  Next   : read the lines in CloudWatch Logs. They were always there.")
     print(f'  Chart  : flip the "{CONSOLE_CARD}" card in the Lab Console for the same result.')
     print(rule)

@@ -30,7 +30,7 @@ module "vpc" {
   azs                   = var.azs
   public_subnet_cidrs   = var.public_subnet_cidrs
   private_subnet_cidrs  = var.private_subnet_cidrs
-  endpoint_ingress_cidr = var.ssh_ingress_cidr
+  endpoint_ingress_cidr = var.https_ingress_cidr
   enable_flow_logs      = var.vpc_flow_logs
   flow_logs_group_arn   = module.observability.flow_log_group_arn
   flow_logs_role_arn    = module.observability.flow_log_role_arn
@@ -87,12 +87,15 @@ module "cloudtrail" {
   data_events         = var.cloudtrail_data_events
   use_kms             = var.cloudtrail_use_kms
   kms_key_arn         = module.kms.key_arn
+  enforce_tls         = var.s3_enforce_tls
+  versioning          = var.s3_versioning
 }
 
 module "observability" {
   source = "./modules/observability"
 
-  name_prefix    = local.name_prefix
-  retention_days = var.log_retention_days
+  name_prefix      = local.name_prefix
+  retention_days   = var.log_retention_days
+  deny_destructive = var.iam_deny_destructive
 }
 

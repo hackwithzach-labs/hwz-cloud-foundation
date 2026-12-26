@@ -213,7 +213,7 @@ def least_privilege_policy(name_prefix, region, account_id):
              "Resource": [f"arn:aws:kms:{region}:{account_id}:key/*"]},
             {"Sid": "LogsProject", "Effect": "Allow",
              "Action": ["logs:CreateLogStream", "logs:PutLogEvents", "logs:DescribeLogStreams"],
-             "Resource": [f"arn:aws:logs:{region}:{account_id}:log-group:{name_prefix}-*"]},
+             "Resource": [f"arn:aws:logs:{region}:{account_id}:log-group:/{name_prefix}/*"]},
             {"Sid": "BedrockInvoke", "Effect": "Allow",
              "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
              "Resource": ["*"]},

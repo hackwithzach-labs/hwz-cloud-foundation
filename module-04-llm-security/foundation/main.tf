@@ -1,5 +1,5 @@
 ###############################################################################
-# Module 4: LLM Security (Pillar 1) — root composition.
+# Module 4: LLM Security (Pillar 1), root composition.
 #
 # Same pattern as every pillar from Chapter 8 on: the proven layers deploy
 # PINNED HARDENED, and only THIS pillar's new layer -- the guardrail and the
@@ -47,7 +47,7 @@ module "foundation" {
   environment = var.environment
   region      = var.region
 
-  ssh_ingress_cidr               = "10.20.0.0/16"
+  https_ingress_cidr             = "10.20.0.0/16"
   vpc_flow_logs                  = true
   s3_block_public_access         = true
   s3_default_encryption          = true

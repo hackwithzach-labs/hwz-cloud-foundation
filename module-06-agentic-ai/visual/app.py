@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Chapter 13 — Agentic AI Security, as a visual lab.
+Chapter 13: Agentic AI Security, as a visual lab.
 
 Six loop controls as cards, judged by the SAME scan/scan.py your terminal runs.
 BREACH to BLOCKED.
@@ -41,8 +41,8 @@ CARDS = [
 lab = VisualLab(
     scanner=scanner,
     chapter=13,
-    pillar="Pillar 3 — Agentic",
-    title="Agent Loop — BREACH to BLOCKED",
+    pillar="Pillar 3: Agentic",
+    title="Agent Loop: BREACH to BLOCKED",
     subtitle="Four attack points on a loop, and the six controls that hold them.",
     cards=CARDS,
     weak_word="BREACH",

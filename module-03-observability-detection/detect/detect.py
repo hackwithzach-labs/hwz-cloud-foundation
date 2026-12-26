@@ -21,7 +21,7 @@ Two detection surfaces, because that is what the foundation actually gives you:
               world, or using the root account fires a rule the instant it happens.
 
   BEHAVIORAL / POSTURE   GuardDuty (managed behavioral detection), AWS Config
-              (posture + drift history), Security Hub (one prioritized view).
+              (posture + drift history), Security Hub CSPM (one prioritized view).
 
 How the course uses it:
   1. Deploy the detection layer WEAK (blind) on top of the hardened foundation.
@@ -30,7 +30,7 @@ How the course uses it:
      in CloudTrail and the app log, but nothing told you.
   4. Harden the detection layer (one profile flip). Everything comes up.
   5. Run this again: PASS. Re-run the attack: an alarm fires, an EventBridge rule
-     publishes, a finding lands in Security Hub. Now you can see.
+     publishes, a finding lands in Security Hub CSPM. Now you can see.
 
 Same split as hwz-scan on purpose: collect_live() turns the account into a plain
 snapshot dict, run_checks() judges it. So the logic is testable with no AWS at
@@ -50,7 +50,7 @@ REQUIRED_METRIC_FILTERS = {
         "and token abuse pass unseen."),
     "cost-cap-breach": ("HIGH",
         "No metric filter for 429 cost-cap rejections. The unbounded-consumption "
-        "attack (LLM10) triggers no alarm."),
+        "attack (LLM06) triggers no alarm."),
 }
 
 # Control-plane signals, watched with EventBridge rules on CloudTrail events.
@@ -171,7 +171,7 @@ def check_security_hub(snap):
     f = []
     if not snap.get("security_hub", {}).get("enabled"):
         f.append(("MEDIUM", "sec-hub", "-",
-                  "Security Hub is off. GuardDuty and Config findings stay in "
+                  "Security Hub CSPM is off. GuardDuty and Config findings stay in "
                   "separate consoles instead of one prioritized view."))
     return f
 
@@ -189,7 +189,7 @@ def check_cloudtrail_queryable(snap):
 
 
 # ---------------------------------------------------------------------------
-# LOG DELIVERY  —  the half of the chain the first version of this scanner
+# LOG DELIVERY: the half of the chain the first version of this scanner
 # never checked.
 #
 # Everything above judges what happens AFTER a log event exists. These four
@@ -230,7 +230,7 @@ def check_container_delivery(snap):
             f.append(("HIGH", "log-delivery", label,
                       "Container has no logConfiguration. Its stdout goes to the "
                       "container runtime and dies with the task. The task still runs, "
-                      "still exits zero, still reports healthy — nothing turns red."))
+                      "still exits zero, still reports healthy, nothing turns red."))
     return f
 
 
@@ -258,7 +258,7 @@ def check_filter_coverage(snap):
     A metric filter is scoped to exactly ONE log group. It does not follow your
     application and it does not search the account. Attach your filters to the
     app log group while a Lambda delivers to /aws/lambda/<fn> and that Lambda is
-    invisible — filters present, alarms present, dashboards green, nothing
+    invisible, filters present, alarms present, dashboards green, nothing
     counted. This check compares the groups that RECEIVE logs against the groups
     that are WATCHED, and reports the difference.
     """
@@ -386,7 +386,7 @@ def collect_live(project, region):
     # PRODUCERS: who actually writes into a log group.
     #
     # Every block below is individually wrapped. A missing permission on one
-    # service must degrade that one check, never kill the whole scan — a
+    # service must degrade that one check, never kill the whole scan, a
     # security tool that dies halfway and prints nothing is worse than one that
     # reports partial coverage honestly.
     # -----------------------------------------------------------------------
@@ -498,7 +498,7 @@ def collect_live(project, region):
 # REPORT + CLI
 # ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
-# LAB CONSOLE MAP  (added) — ties this CLI run to its card in the HWZ Lab
+# LAB CONSOLE MAP  (added), ties this CLI run to its card in the HWZ Lab
 # Console, so terminal output and the dashboard are provably the same story.
 #   findings (rc=1) -> the red card;   clean (rc=0) -> the green card.
 # ---------------------------------------------------------------------------
@@ -507,7 +507,7 @@ _CONSOLE_META = 'Chapter 10 · Pillar: Cloud'
 _CONSOLE_WEAK = 'BLIND'
 _CONSOLE_HARD = 'WIRED'
 _CONSOLE_UNIT = 'gap(s)'
-_CONSOLE_WLINE = 'the SOC is blind — it happens and no one is paged'
+_CONSOLE_WLINE = 'the SOC is blind: it happens and no one is paged'
 _CONSOLE_HLINE = 'every surface alarms'
 
 
@@ -515,15 +515,15 @@ def console_map(rc, n):
     rule = "  " + "─" * 62
     print()
     print(rule)
-    print("  LAB CONSOLE MAP  —  what you just saw, on the chart")
+    print("  LAB CONSOLE MAP: what you just saw, on the chart")
     print(rule)
     print(f"  Card   : {_CONSOLE_CARD}   ({_CONSOLE_META})")
     if rc == 0:
         print(f'  State  : HARDENED  · green   Console verdict: "{_CONSOLE_HARD}"')
-        print(f"  Match  : {_CONSOLE_HLINE} — exactly what the green card shows.")
+        print(f"  Match  : {_CONSOLE_HLINE}, exactly what the green card shows.")
     else:
         print(f'  State  : WEAK      · red     Console verdict: "{_CONSOLE_WEAK}"')
-        print(f"  Match  : {n} {_CONSOLE_UNIT} — {_CONSOLE_WLINE},")
+        print(f"  Match  : {n} {_CONSOLE_UNIT}, {_CONSOLE_WLINE},")
         print("           which is what the red card shows.")
     print(f'  Chart  : flip the "{_CONSOLE_CARD}" card in the Lab Console for the same result.')
     print(rule)

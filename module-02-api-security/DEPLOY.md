@@ -34,12 +34,14 @@ pip install -r app/requirements.txt
 
 ## Part 2: confirm Bedrock model access
 
-Since October 2025, Bedrock turns on every serverless model in commercial Regions by default; the old Model access page no longer grants anything. Anthropic models add one step: the account has to submit a one-time use-case form before the first call. Access is controlled with IAM and SCPs instead, which is exactly what the role in this chapter does.
+In commercial AWS regions there is no page where you switch each model on. Bedrock grants access the first time your account calls a model, by starting an AWS Marketplace subscription in the background. Claude models from Opus 4.7 on, Haiku 5.5 included, do not need Anthropic's one-time use-case form.
 
-1. In the AWS console, open Amazon Bedrock in your region (`us-east-1` matches the defaults).
-2. Open the Chat playground and pick Claude Haiku 5.5. If the console asks for Anthropic use-case details, submit the form once. In an AWS Organization, submitting it from the management account covers every member account.
+Two things have to be true on that first call:
 
-If you skip the form, the real call below fails with an AccessDenied that names the model. Read that error closely: the model is on, but nobody has said what the account will use it for. Model access is still a deliberate grant, it just moved from a console toggle to a form plus IAM.
+1. The identity making it holds the Marketplace permissions: `aws-marketplace:Subscribe`, `aws-marketplace:Unsubscribe` and `aws-marketplace:ViewSubscriptions`. The sandbox admin login has them.
+2. The account has a valid payment method.
+
+If the first call fails with AccessDenied, read the message, because it names what is missing. Setup can take up to 15 minutes. Model access is still a deliberate grant. It just happens on first use now, and IAM decides who can use it after that, which is what the role in this chapter does.
 
 ## Part 2b: see a real Bedrock call, naked, at the command line
 
@@ -131,7 +133,7 @@ Type `yes`. When it finishes, everything is gone except the KMS key, which enter
 
 If `terraform apply` fails with access denied, the CLI identity is missing a permission; in the sandbox, confirm it has `AdministratorAccess` and that `aws sts get-caller-identity` shows the right account.
 
-If the real call in Part 6 returns AccessDenied naming the model, the account has not submitted the Anthropic use-case form (Part 2), or your CLI identity cannot invoke it. Submit the form and retry.
+If the real call in Part 6 returns AccessDenied naming the model, your CLI identity is missing the Marketplace permissions or the account has no valid payment method (Part 2), or the identity cannot invoke the model. Fix that, wait up to 15 minutes, and retry.
 
 If the real call returns a ValidationException about the body, confirm `HWZ_MODEL_ID` is the inference profile id from `terraform output model_invoke_id` (default `us.anthropic.claude-haiku-5-5`), not the bare model id. If it names a model that reached end of life, you will see ResourceNotFoundException instead.
 

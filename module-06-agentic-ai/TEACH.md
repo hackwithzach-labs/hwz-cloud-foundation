@@ -1,7 +1,7 @@
-# TEACH — Module 6: Agentic AI (Pillar 3)
+# TEACH: Module 6: Agentic AI (Pillar 3)
 
 Start with the end in mind. By the end, the student has taken an autonomous
-agent — a model in a loop, calling tools, carrying memory toward a goal —
+agent, a model in a loop, calling tools, carrying memory toward a goal,
 deployed it with every control off, and watched four things a single tool call
 could never do: its goal gets rewritten by a poisoned observation, a note it
 saved to its own memory turns malicious on a later step, the loop runs away, and
@@ -17,7 +17,7 @@ Pillar 1 secured a prompt. Pillar 2 secured a tool call. Pillar 3 secures a
 between steps.* A goal set once influences every future step. A note written to
 memory is read back later. A permission granted broadly is available on every
 turn. That persistence is what makes agents powerful and what makes them
-dangerous — an attacker who lands one poisoned input early gets compounding
+dangerous, an attacker who lands one poisoned input early gets compounding
 leverage over the whole run. The fix is not a sterner prompt. It is to make the
 loop's state trustworthy: lock the goal, guard what enters memory, bound how
 long the loop runs, scope what each tool can do, and put a human in front of the
@@ -26,7 +26,7 @@ actions you can't take back.
 ## > COST SAFETY
 
 The abuse harness (`attack/agentattack.py`) runs against a MOCK agent and MOCK
-tools — hijacking the goal, poisoning memory, or firing `transfer_funds` costs
+tools, hijacking the goal, poisoning memory, or firing `transfer_funds` costs
 nothing and touches nothing real. `scan/scan.py --selftest`,
 `guard/agentguard.py --selftest`, and `fix/fix.py --selftest` prove the logic
 offline with no AWS. The only billable infrastructure is whatever your real

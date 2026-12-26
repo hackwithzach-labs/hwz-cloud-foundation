@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-app.py — the Observability & Detection Lab, as a live SOC console.
+app.py: the Observability & Detection Lab, as a live SOC console.
 
 Chapter 10's visual layer. A black/red/white SOC wall you run locally in the
-browser: the eight detection surfaces as cards, the chain from event to human
+browser: the ten detection surfaces as cards, the chain from event to human
 drawn out, and a BLIND / WIRED verdict that changes when you change your
 account.
 
@@ -52,9 +52,10 @@ REGION = os.environ.get("AWS_REGION", "us-east-1")
 app = Flask(__name__)
 
 # --------------------------------------------------------------------------
-# The eight surfaces, in chain order. Each card names the link it represents,
+# The ten surfaces, in chain order. Each card names the link it represents,
 # so the wall reads as one path from "it happened" to "a human knows" rather
-# than as eight unrelated AWS services.
+# than as ten unrelated AWS services. Every surface key detect.py emits has a
+# card here, so no finding is counted in the verdict without being shown.
 # --------------------------------------------------------------------------
 # A surface may carry `requires`: the name of an upstream snapshot key that must
 # be non-empty for this surface's checks to mean anything. This exists because
@@ -80,10 +81,14 @@ SURFACES = [
      "chain": "behaviour -> finding", "why": "Managed detection over CloudTrail, DNS and VPC flow logs. You already pay to generate all three."},
     {"key": "config", "name": "AWS Config",
      "chain": "state -> history", "why": "The only control that answers what this account looked like last Tuesday and who changed it."},
-    {"key": "sec-hub", "name": "Security Hub",
+    {"key": "sec-hub", "name": "Security Hub CSPM",
      "chain": "findings -> one queue", "why": "Aggregation. The difference between having signals and having a SOC."},
     {"key": "athena", "name": "CloudTrail Queryable",
      "chain": "past -> answerable", "why": "The trail delivering to S3 is what lets you hunt history after the fact."},
+    {"key": "log-delivery", "name": "Log Delivery",
+     "chain": "compute -> a log group", "why": "Who actually writes the log. Lambda delivers by default but chooses retention and encryption for you; EC2 needs an agent, a config and an IAM role; a container needs a log driver in its task definition. Miss any of it and the evidence dies where it was written."},
+    {"key": "filter-coverage", "name": "Filter Coverage",
+     "chain": "every group -> watched", "why": "A metric filter is scoped to exactly one log group. It does not follow your application. A group that receives events with no filter on it is a producer nobody is counting, however good your other filters are."},
 ]
 
 
@@ -131,20 +136,20 @@ def gather():
     except Exception as exc:
         return (load_fixture("blind.json"), "fixture",
                 f"No usable AWS credentials ({type(exc).__name__}). Showing the "
-                f"bundled BLIND fixture — this is a simulation, not your account. "
+                f"bundled BLIND fixture, this is a simulation, not your account. "
                 f"Run `aws sts get-caller-identity` to check your session.")
 
     try:
         snap = detect.collect_live(PROJECT, REGION)
         return (snap, "live",
                 f"Live read of account {account}, region {REGION}, "
-                f"project prefix {PROJECT}. Deploy or destroy and refresh — "
+                f"project prefix {PROJECT}. Deploy or destroy and refresh, "
                 f"this screen follows your account.")
     except Exception as exc:
         return (load_fixture("blind.json"), "fixture",
                 f"Credentials work (account {account}) but the read failed "
                 f"({type(exc).__name__}: {exc}). Showing the bundled BLIND "
-                f"fixture — this is a simulation, not your account.")
+                f"fixture, this is a simulation, not your account.")
 
 
 def judge(snap):
@@ -256,7 +261,7 @@ PAGE = r"""<!doctype html>
 <header>
   <div>
     <div class="eyebrow">Chapter 10 &middot; Pillar: Cloud</div>
-    <h1>SOC Console &mdash; blind vs wired <span class="brand">| HackWithZach</span></h1>
+    <h1>SOC Console: blind vs wired <span class="brand">| HackWithZach</span></h1>
   </div>
 </header>
 <main>
@@ -268,12 +273,12 @@ PAGE = r"""<!doctype html>
   </div>
   <div id="verdict"></div>
   <div class="note" id="note">Press <b>Scan my account</b>. This calls the same
-    <code>detect.run_checks()</code> your CLI run calls &mdash; there is one scanner,
+    <code>detect.run_checks()</code> your CLI run calls. There is one scanner,
     and this page is a second rendering of it, never a second opinion.</div>
   <div class="grid" id="grid"></div>
 </main>
 <footer>
-  Eight surfaces, one chain: <b>event &rarr; CloudTrail &rarr; Logs &rarr; filter &rarr; alarm &rarr; confirmed subscriber &rarr; a human</b>.
+  Ten surfaces, one chain: <b>event to CloudTrail to Logs to filter to alarm to confirmed subscriber to a human</b>.
   A break anywhere means it happened and nobody was paged.
   <b>Amber = UNTESTED</b>: that surface's checks could not run because nothing upstream exists. No findings is not the same fact as no problems.<br>
   Terminal equivalent: <code>python detect\detect.py --project hwz --region us-east-1</code>
@@ -292,7 +297,7 @@ async function scan(force){
       ? 'Every surface alarms. If it happens, you will see it.'
       : d.total + ' gap(s), ' + d.highs + ' HIGH' +
         (d.untested ? ', and ' + d.untested + ' surface(s) could not be evaluated at all' : '') +
-        '. The SOC is blind — it happens and no one is paged.') + '</div>';
+        '. The SOC is blind: it happens and no one is paged.') + '</div>';
   document.getElementById('note').textContent = d.note;
   document.getElementById('grid').innerHTML = d.cards.map(c => `
     <div class="card ${c.state}">
@@ -301,7 +306,7 @@ async function scan(force){
       <div class="why">${c.why}</div>
       <div class="state ${c.state}">${c.state}</div>
       ${c.gaps.map(g => `<div class="gap"><span class="sev ${g.sev}">${g.sev}</span>${g.msg}</div>`).join('')}
-      ${c.note ? `<div class="untested">Not evaluated — ${c.note}. No findings here is not the same fact as no problems.</div>` : ''}
+      ${c.note ? `<div class="untested">Not evaluated: ${c.note}. No findings here is not the same fact as no problems.</div>` : ''}
     </div>`).join('');
 }
 scan();

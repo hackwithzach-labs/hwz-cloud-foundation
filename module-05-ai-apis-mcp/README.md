@@ -1,8 +1,8 @@
-# Module 5 — AI APIs and MCP (Pillar 2): tools, MCP, and the confused deputy
+# Module 5: AI APIs and MCP (Pillar 2): tools, MCP, and the confused deputy
 
 The code behind **Chapter 12**. Give a model tools through an MCP server, deploy
 it with no locks, and watch it delete an account on a stranger's say-so, get
-talked into fetching the cloud metadata endpoint, and answer any caller — then
+talked into fetching the cloud metadata endpoint, and answer any caller, then
 lock every door.
 
 ```
@@ -35,9 +35,9 @@ See **HARDEN.md** for the full control-by-control map. In short: authenticate th
 MCP server and keep it private, give every tool its own least-privilege role,
 allowlist + schema-check tool calls, lock egress to kill SSRF, keep secrets in
 Secrets Manager, and extend the Chapter 11 guardrail to vet both the tool call
-and its result — every block logged into the Chapter 10 SOC.
+and its result, every block logged into the Chapter 10 SOC.
 
-Runs offline against mock tools and a mock MCP by default — **attack only what
+Runs offline against mock tools and a mock MCP by default, **attack only what
 you own.**
 
 © 2026 Vigilantia Technologies INC. "HackWithZach" and the HackWithZach logo are trademarks of Vigilantia Technologies INC.

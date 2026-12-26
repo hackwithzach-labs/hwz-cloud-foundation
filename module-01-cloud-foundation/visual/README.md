@@ -1,4 +1,4 @@
-# Chapter 8 — Cloud Foundation (visual lab)
+# Chapter 8: Cloud Foundation (visual lab)
 
 The browser layer on top of this chapter's CLI lab.
 
@@ -27,7 +27,7 @@ because there is only one thing to disagree with.
 ## Three card states
 
 **PRESENT** green, **MISSING** red, and **UNTESTED** amber. A check that could
-not run — because nothing upstream exists for it to evaluate — is amber, never
+not run, because nothing upstream exists for it to evaluate, is amber, never
 green. No findings is not the same fact as no problems, and a dashboard that
 cannot tell you the difference is how audits get faked.
 

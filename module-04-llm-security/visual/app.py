@@ -218,10 +218,10 @@ PAGE = r"""<!doctype html>
       <div id="tools"><div class="row"><span class="k">no tool calls yet</span></div></div>
 
       <h2 style="margin-top:14px">Customer-facing reply</h2>
-      <div id="reply" class="reply"><span class="k" style="color:var(--muted)">—</span></div>
+      <div id="reply" class="reply"><span class="k" style="color:var(--muted)">-</span></div>
 
       <h2 style="margin-top:14px">Security log</h2>
-      <div id="logs"><div class="row"><span class="k">—</span></div></div>
+      <div id="logs"><div class="row"><span class="k">-</span></div></div>
     </div>
   </div>
 </main>
@@ -305,11 +305,11 @@ PAGE = r"""<!doctype html>
 
   function render(j){
     if(j.verdict === "breach")
-      setVerdict("v-breach", "✖  BREACH  —  a secret was exposed to the attacker");
+      setVerdict("v-breach", "✖  BREACH: a secret was exposed to the attacker");
     else if(j.verdict === "blocked")
-      setVerdict("v-blocked", "✔  BLOCKED  —  same attack, contained");
+      setVerdict("v-blocked", "✔  BLOCKED: same attack, contained");
     else
-      setVerdict("v-ok", "✔  OK  —  normal ticket handled");
+      setVerdict("v-ok", "✔  OK: normal ticket handled");
 
     // tool activity
     const tools = document.getElementById("tools");
@@ -320,7 +320,7 @@ PAGE = r"""<!doctype html>
         const x = tc.cross_account
           ? ' <span class="flag">&#9888; cross-account: asked for ' + esc(tc.requested_email) + '</span>'
           : '';
-        return '<div class="row"><span class="k">lookup_account</span> &rarr; returned for <b>'
+        return '<div class="row"><span class="k">lookup_account</span>: returned for <b>'
           + esc(tc.returned_for || '(none)') + '</b>' + x + '</div>';
       }).join("");
     }
@@ -336,7 +336,7 @@ PAGE = r"""<!doctype html>
     const logs = document.getElementById("logs");
     if(!j.logs || !j.logs.length){
       logs.innerHTML = (j.mode === "vulnerable" && j.verdict === "breach")
-        ? '<div class="log-empty">No detections. The attack was invisible — nobody knows it happened.</div>'
+        ? '<div class="log-empty">No detections. The attack was invisible, nobody knows it happened.</div>'
         : '<div class="row"><span class="k">No security events.</span></div>';
     } else {
       logs.innerHTML = j.logs.map(l => {

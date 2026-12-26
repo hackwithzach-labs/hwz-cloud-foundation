@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-apiprobe.py — the Chapter 9 adapter.
+apiprobe.py: the Chapter 9 adapter.
 
 Every other module in this course ships a scanner with run_checks() and
 collect_live(), and its visual lab simply renders that. Module 2 does not have
-one, because Chapter 9's weak/hardened switch is not in the cloud at all — it
+one, because Chapter 9's weak/hardened switch is not in the cloud at all, it
 lives in the running application, in app/config.py, selected by HWZ_PROFILE.
 
 So this file gives Chapter 9 the same two functions the other modules have, and
@@ -27,7 +27,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "attack"))
 
-import attack  # noqa: E402  the CLI's own judges — never re-implemented here
+import attack  # noqa: E402  the CLI's own judges, never re-implemented here
 
 BASE_URL = os.environ.get("HWZ_API_URL", "http://127.0.0.1:8000")
 
@@ -41,7 +41,7 @@ CONTROLS = [
      "means the request body is whatever the caller feels like sending."),
     ("enforce-caps", "HIGH",
      "Twelve rapid requests on one token, none refused. No rate or cost cap "
-     "means one token can spend your budget (LLM10)."),
+     "means one token can spend your budget (LLM06)."),
     ("structured-audit", "MEDIUM",
      "The app is not writing structured audit lines. After an incident you have "
      "prose in stderr instead of fields you can filter on."),
@@ -67,21 +67,21 @@ def collect_live(project=None, region=None):
     snap["reachable"] = True
     snap["profile"] = body.get("profile")
 
-    # A1 — token minted for the wrong audience.
+    # A1, token minted for the wrong audience.
     r = httpx.post(f"{BASE_URL}/v1/complete",
                    headers={"Authorization": f"Bearer {attack.mint(attack.WRONG_AUD)}"},
                    json={"prompt": "hello", "max_tokens": 10}, timeout=10)
     snap["verify-audience"] = attack.judge_wrong_audience(r.status_code)
     snap["a1_detail"] = f"HTTP {r.status_code}"
 
-    # A2 — oversized prompt and a nonsense max_tokens.
+    # A2, oversized prompt and a nonsense max_tokens.
     r = httpx.post(f"{BASE_URL}/v1/complete",
                    headers={"Authorization": f"Bearer {attack.mint(attack.GOOD_AUD)}"},
                    json={"prompt": "x" * 50000, "max_tokens": 999999}, timeout=15)
     snap["validate-schema"] = attack.judge_oversized(r.status_code)
     snap["a2_detail"] = f"HTTP {r.status_code}"
 
-    # A3 — flood one token to trip the cost/rate cap.
+    # A3, flood one token to trip the cost/rate cap.
     statuses = []
     for _ in range(12):
         rr = httpx.post(f"{BASE_URL}/v1/complete",
@@ -91,11 +91,11 @@ def collect_live(project=None, region=None):
     snap["enforce-caps"] = attack.judge_cost_bomb(statuses)
     snap["a3_detail"] = f"statuses={statuses}"
 
-    # A4 — structured audit. The definitive check is a JSON line in the
+    # A4, structured audit. The definitive check is a JSON line in the
     # server's stderr, which a browser cannot read, so we take the app's own
     # reported profile and say plainly on the card that stderr is the proof.
     snap["structured-audit"] = (snap["profile"] == "hardened")
-    snap["a4_detail"] = (f"profile={snap['profile']!r} — confirm in the server's "
+    snap["a4_detail"] = (f"profile={snap['profile']!r}, confirm in the server's "
                          f"stderr: a JSON line containing token_id=ghost")
     return snap
 

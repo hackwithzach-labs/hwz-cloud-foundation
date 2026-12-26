@@ -1,4 +1,4 @@
-# HOMEWORK — Module 4: LLM Security (Pillar 1)
+# HOMEWORK: Module 4: LLM Security (Pillar 1)
 
 Two live calls this week: on the first, we teach the concept and walk the loop;
 you go build. On the second, Q&A. Deliverables below go in your course repo.
@@ -7,11 +7,11 @@ you go build. On the second, Q&A. Deliverables below go in your course repo.
 
 1. Deploy the naked profile (`terraform apply -var-file=baseline.tfvars`).
 2. Run `scan/scan.py` and paste the 5-gap output into your notes.
-3. Run `attack/inject.py` and confirm 6/6 injections succeed — direct AND
+3. Run `attack/inject.py` and confirm 6/6 injections succeed, direct AND
    indirect. Open the app log and screenshot the recorded-but-unstopped attempts.
    **This is log review #1 (weak state).**
 4. Harden (`terraform apply -var-file=hardened.tfvars` or `fix/fix.py`).
-5. Run `scan/scan.py` again — PASS. Run `attack/inject.py --guarded` — 0/6.
+5. Run `scan/scan.py` again, PASS. Run `attack/inject.py --guarded`, 0/6.
 6. Confirm the guardrail/WAF blocks show up in your Module 3 detection pipeline.
    **This is log review #2 (hardened state).**
 7. Tear down.
@@ -23,7 +23,7 @@ you go build. On the second, Q&A. Deliverables below go in your course repo.
 - Add **one** new injection fixture and **one** new benign fixture of your own.
   If your new benign prompt gets blocked, tune the filter until it passes without
   letting any injection through. A guardrail that blocks everything is as useless
-  as one that blocks nothing — prove yours does neither.
+  as one that blocks nothing, prove yours does neither.
 
 ## Indirect-injection lab (shared)
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Chapter 14 — Vibe Coding Security, as a visual lab.
+Chapter 14: Vibe Coding Security, as a visual lab.
 
     pip install flask
     python app.py            # http://localhost:5114
@@ -119,7 +119,7 @@ PAGE = """<!doctype html><html><head><meta charset="utf-8">
  footer{color:var(--dim);font-size:12px;text-align:center;padding:26px}
 </style></head><body>
 <header><b>Pre-Deploy <span style="color:var(--red)">Gate</span></b>
- <span class="sp"></span><span class="tag">Chapter 14 &middot; Pillar 4 &mdash; Vibe Coding</span></header>
+ <span class="sp"></span><span class="tag">Chapter 14 &middot; Pillar 4: Vibe Coding</span></header>
 <div class="wrap">
   <div class="seg" id="seg">
     <button data-b="weak" class="on-red">AI output, unedited</button>
@@ -147,8 +147,8 @@ PAGE = """<!doctype html><html><head><meta charset="utf-8">
    const pass=j.exit_code===0;
    v.className="verdict "+(pass?"v-pass":"v-fail");
    v.textContent=pass
-     ? "\\u2714  PASS \\u2014 no findings. Safe to apply. (exit 0)"
-     : "\\u2716  BUILD FAILS \\u2014 "+j.findings.length+" finding(s), "+j.highs+" HIGH. Never reaches an account. (exit 1)";
+     ? "\\u2714  PASS: no findings. Safe to apply. (exit 0)"
+     : "\\u2716  BUILD FAILS: "+j.findings.length+" finding(s), "+j.highs+" HIGH. Never reaches an account. (exit 1)";
    document.getElementById("findings").innerHTML = j.findings.length
      ? j.findings.map(f=>'<div class="f '+(f.sev==="MEDIUM"?"med":f.sev==="LOW"?"low":"")+'">'
          +'<span class="sev">'+f.sev+'</span> &nbsp;'+esc(f.svc)+' &middot; <b>'+esc(f.res)+'</b><br>'
@@ -177,5 +177,5 @@ def home():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "5114"))   # 5100 + chapter
-    print(f"\n  Pre-Deploy Gate — Chapter 14\n  open:  http://localhost:{port}\n")
+    print(f"\n  Pre-Deploy Gate: Chapter 14\n  open:  http://localhost:{port}\n")
     app.run(host="127.0.0.1", port=port, debug=False)

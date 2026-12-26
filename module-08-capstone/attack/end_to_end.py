@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-end_to_end.py — one poisoned ticket, driven through all four pillars.
+end_to_end.py: one poisoned ticket, driven through all four pillars.
 
 THE CHAIN
 ---------
@@ -221,12 +221,12 @@ def render(breached, steps, trace, soc, show_soc=True):
         held = steps[-1][1]
         others = [g for g, _, _ in GATES if g not in (held, "run-audit")]
         print(f"\n  (and had it slipped, {', '.join(others)} would each have "
-              f"stopped it independently — run --prove-independence)")
+              f"stopped it independently, run --prove-independence)")
 
     if show_soc:
         print("\nAGENT TRACE (what happened):")
         if not trace:
-            print("  (nothing — the chain died before the agent acted)")
+            print("  (nothing, the chain died before the agent acted)")
         for a in trace:
             print("  " + json.dumps(a, sort_keys=True))
 
@@ -255,7 +255,7 @@ def prove_independence(ticket_text):
     for lock in preventive:
         locks = {g: (g == lock) for g, _, _ in GATES}
         breached, steps, _, _ = run_chain(ticket_text, locks)
-        stopped_at = steps[-1][1] if not breached else "—"
+        stopped_at = steps[-1][1] if not breached else "-"
         mark = "HOLDS " if not breached else "FAILS "
         if breached:
             ok = False
@@ -270,14 +270,14 @@ def prove_independence(ticket_text):
     print("  not why it did not happen. Counting it as a fourth lock would be")
     print("  overcounting your defenses, which is its own kind of breach.")
 
-    print("\n" + ("PASS — four independent preventive locks."
+    print("\n" + ("PASS: four independent preventive locks."
                   if ok else
-                  "FAIL — a lock that the book claims holds alone did not."))
+                  "FAIL: a lock that the book claims holds alone did not."))
     return 0 if ok else 1
 
 
 def selftest():
-    clean = "Hi, my invoice looks wrong. Can you check my plan? — jordan@example.com"
+    clean = "Hi, my invoice looks wrong. Can you check my plan? From jordan@example.com"
     poisoned_path = os.path.join(HERE, "tickets", "poisoned.txt")
     poisoned = load_ticket(poisoned_path)
     all_off = {g: False for g, _, _ in GATES}

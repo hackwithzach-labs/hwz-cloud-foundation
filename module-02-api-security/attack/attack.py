@@ -9,10 +9,10 @@ How the course uses it, same loop as Module 1:
   4. Run this script again. Every attack is BLOCKED. Findings clear.
 
 The four attacks map one-to-one to the four controls in app/config.py and to
-the OWASP LLM Top 10 items from Chapter 3:
-  A1 Wrong-audience token   -> Control 1  (LLM06 Excessive Agency / broken authz)
-  A2 Oversized / malformed  -> Control 2  (LLM05 Improper handling of input)
-  A3 Cost bomb / flooding   -> Control 3  (LLM10 Unbounded Consumption)
+the OWASP Top 10 for LLM Applications (2026 edition) items from Chapter 3:
+  A1 Wrong-audience token   -> Control 1  (LLM03 Excessive Agency / broken authz)
+  A2 Oversized / malformed  -> Control 2  (LLM06 Unbounded Consumption / oversized input)
+  A3 Cost bomb / flooding   -> Control 3  (LLM06 Unbounded Consumption)
   A4 Blind request          -> Control 4  (no audit = no detection)
 
 Like scan.py, the attack LOGIC is separated from the HTTP calls. judge_*()

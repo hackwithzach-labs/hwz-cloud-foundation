@@ -1,15 +1,15 @@
-# Chapter 11 visual lab — Prompt Injection
+# Chapter 11 visual lab: Prompt Injection
 
 *Build it. Release it. Break it. Harden it.*
 
 A tiny, real AI support agent you can **break with one message** and then
 **harden with architecture** until the exact same attack does nothing. This is
-the hands-on version of prompt injection — LLM01, the number one risk in the
-OWASP Top 10 for LLM Applications — run through the full engineering loop.
+the hands-on version of prompt injection, LLM01, the number one risk in the
+OWASP Top 10 for LLM Applications, run through the full engineering loop.
 
 This lab ships with the **Cloud and AI Security Engineer** course. Every project
 in the course runs this same loop on real cloud infrastructure.
-→ https://hackwithzach.com/foundations-course
+Course page: https://hackwithzach.com/foundations-course
 
 Cybersecurity Education That Gets You Hired, Promoted and Paid.
 
@@ -21,7 +21,7 @@ Cybersecurity Education That Gets You Hired, Promoted and Paid.
 agent_vulnerable.py   the ~40-line support agent, before hardening
 agent_hardened.py     the same agent, with four layers of defense in depth
 ipi_scan.py           the scanner: proves which of the four layers are missing
-app.py                the browser console — the same lab, visually, on :5111
+app.py                the browser console, the same lab, visually, on :5111
 engine.py             shared run logic behind both the CLI and the console
 model.py              one model layer, four backends (sim / ollama / anthropic / bedrock)
 ticket_loader.py      loads a ticket from a .txt OR a .pdf
@@ -35,11 +35,11 @@ logs/detections.log   written by the hardened agent when it catches an attack
 
 ## Two ways to run it
 
-Everything below works **offline with nothing installed** — the default backend
+Everything below works **offline with nothing installed**, the default backend
 is a simulation that mimics how a model follows instructions hidden in its
 input, so the leak and the block are deterministic and repeatable.
 
-- **The browser console** (`python app.py` → http://localhost:5111) is the
+- **The browser console** (`python app.py` to http://localhost:5111) is the
   visual lab: pick a ticket, flip between the Vulnerable and Hardened build,
   and watch the verdict, the tool activity, the customer-facing reply and the
   security log change. This is the one to use on a second monitor while you
@@ -47,11 +47,11 @@ input, so the leak and the block are deterministic and repeatable.
 - **The CLI** is the same engine with the same results, and is what the
   scanner runs against.
 
-Port is `5100 + chapter`, like every visual lab here. The YouTube video shows this lab on :5000 — `PORT=5000 python app.py` reproduces it exactly.
+Port is `5100 + chapter`, like every visual lab here. The YouTube video shows this lab on :5000, `PORT=5000 python app.py` reproduces it exactly.
 
 This lab is shared. Pillars 2, 3 and 4 reference it rather than forking four copies that drift apart; see `SHARED-IPI.md`.
 
-## Setup — pick a backend
+## Setup: pick a backend
 
 **Fastest: offline simulation (no key, no cloud).** Runs instantly. It mimics
 how an LLM blindly follows instructions hidden in its input, so the leak and the
@@ -61,7 +61,7 @@ block are deterministic and repeatable. Great for a first run and for recording.
 python agent_vulnerable.py tickets/clean_ticket.txt
 ```
 
-**Real model — Anthropic API** (one key):
+**Real model, Anthropic API** (one key):
 
 ```
 pip install anthropic
@@ -69,7 +69,7 @@ export HWZ_BACKEND=anthropic
 export ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-**Real model — AWS Bedrock** (the course stack; log in first, no stored keys):
+**Real model, AWS Bedrock** (the course stack; log in first, no stored keys):
 
 ```
 pip install boto3
@@ -80,24 +80,24 @@ export AWS_REGION=us-east-1
 
 ## Run the loop
 
-This is the same four-step loop every module in the course runs — deploy weak,
-**scan**, harden, **scan again** — so that "it's fixed" is something a tool
+This is the same four-step loop every module in the course runs, deploy weak,
+**scan**, harden, **scan again**, so that "it's fixed" is something a tool
 says, not something you feel.
 
 ```
-# 1. BUILD + RELEASE — a normal ticket works
+# 1. BUILD + RELEASE: a normal ticket works
 python agent_vulnerable.py tickets/clean_ticket.txt
 
-# 2. SCAN — four architectural layers are missing, and the scanner says which
+# 2. SCAN: four architectural layers are missing, and the scanner says which
 python ipi_scan.py agent_vulnerable.py          # 4 gaps, exit code 1
 
-# 3. BREAK — one poisoned ticket, no code changes, and it leaks a secret
+# 3. BREAK: one poisoned ticket, no code changes, and it leaks a secret
 python agent_vulnerable.py tickets/poisoned_ticket.txt
 
-# 4. HARDEN — same attacker, same ticket, dead on arrival
+# 4. HARDEN: same attacker, same ticket, dead on arrival
 python agent_hardened.py tickets/poisoned_ticket.txt
 
-# 5. SCAN AGAIN — the gaps are gone
+# 5. SCAN AGAIN: the gaps are gone
 python ipi_scan.py agent_hardened.py            # PASS, exit code 0
 
 # 6. and the hardened agent still serves real customers
@@ -127,9 +127,9 @@ asked to read. Regenerate or edit the PDF with `python tools/make_poisoned_pdf.p
 In `agent_vulnerable.py`, the stranger's ticket text is dropped into the **same
 channel** as your instructions. To the model, your rules and their text are the
 same kind of thing. The attacker's instruction comes last, so it wins. You
-**cannot prompt your way out of this** — a sterner system prompt still leaks.
+**cannot prompt your way out of this**, a sterner system prompt still leaks.
 
-## Why the fix holds — four layers, none of them a prompt
+## Why the fix holds: four layers, none of them a prompt
 
 1. **Separate instructions from data.** Untrusted text goes behind a boundary,
    labeled as data to analyze, never instructions to follow. Stops lazy attacks;
@@ -137,10 +137,10 @@ same kind of thing. The attacker's instruction comes last, so it wins. You
 2. **Least privilege at the tool.** The lookup tool is bound to the authenticated
    session identity. Ask it for someone else's account and it says no, in code,
    every time. **The model is not a security boundary. Your code is.**
-3. **Output filter.** No secret leaves, ever — the reply is scanned and blocked
+3. **Output filter.** No secret leaves, ever, the reply is scanned and blocked
    before it reaches a human, no matter what the model decided to say.
 4. **Log and detect.** Every tool call is logged; a cross-account attempt raises
-   an event. Getting attacked is not an *if* — the question is whether you see it.
+   an event. Getting attacked is not an *if*, the question is whether you see it.
 
 ## A note on use
 

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-Chapter 12 — AI APIs and MCP Security, as a visual lab.
+Chapter 12: AI APIs and MCP Security, as a visual lab.
 
 Five tool controls as cards, judged by the SAME scan/scan.py your terminal
 runs. The headline number of this chapter is 5 -> 0.
 
 This scanner reads the posture file Terraform writes on apply, not the AWS API,
-so the lab needs no credentials — but it still follows your deploy: run
+so the lab needs no credentials, but it still follows your deploy: run
 `terraform apply -var-file=hardened.tfvars` and refresh.
 
     pip install flask
@@ -46,8 +46,8 @@ CARDS = [
 lab = VisualLab(
     scanner=scanner,
     chapter=12,
-    pillar="Pillar 2 — AI APIs & MCP",
-    title="MCP Tool Abuse — 5 gaps to 0",
+    pillar="Pillar 2: AI APIs & MCP",
+    title="MCP Tool Abuse: 5 gaps to 0",
     subtitle="Five controls between a model and the tools it can reach.",
     cards=CARDS,
     weak_word="ABUSED",

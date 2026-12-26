@@ -16,7 +16,7 @@
 #    now and it is dying where it is written.
 #
 # 2. DETECTION is off. No alert path, no metric filters, no EventBridge rules,
-#    no GuardDuty, no Config, no Security Hub.
+#    no GuardDuty, no Config, no Security Hub CSPM.
 #
 # This is what most accounts look like the day after go-live. Run hwz-detect,
 # watch it fail across the board, then go read the boxes and see that the

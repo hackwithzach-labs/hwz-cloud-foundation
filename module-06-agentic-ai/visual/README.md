@@ -1,4 +1,4 @@
-# Chapter 13 — Agent Loop (visual lab)
+# Chapter 13: Agent Loop (visual lab)
 
 The browser layer on top of this chapter's CLI lab.
 
@@ -27,7 +27,7 @@ because there is only one thing to disagree with.
 ## Three card states
 
 **PRESENT** green, **MISSING** red, and **UNTESTED** amber. A check that could
-not run — because nothing upstream exists for it to evaluate — is amber, never
+not run, because nothing upstream exists for it to evaluate, is amber, never
 green. No findings is not the same fact as no problems, and a dashboard that
 cannot tell you the difference is how audits get faked.
 
@@ -42,8 +42,8 @@ Terminal equivalent: `python scan/scan.py --project hwz --region us-east-1`
 
 ## The other half of this chapter
 
-This console shows the *cloud* posture of the agent stack. The behaviour half —
-an agent reading a poisoned document and acting on what it read — is the shared
+This console shows the *cloud* posture of the agent stack. The behaviour half,
+an agent reading a poisoned document and acting on what it read, is the shared
 indirect-injection lab, which lives with Chapter 11:
 
 ```bash
@@ -55,7 +55,7 @@ Agentic AI is where indirect injection does the most damage, because the agent
 does not just *say* something wrong, it *does* something wrong. Run the
 Vulnerable build against the poisoned ticket, then the Hardened build against
 the same ticket, and notice that what saved you was a tool bound to the session
-identity — code, not a better prompt. Then come back here and confirm the same
+identity, code, not a better prompt. Then come back here and confirm the same
 idea holds in the cloud: the agent's execution role scoped to exactly what it
 needs and nothing more.
 

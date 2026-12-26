@@ -12,7 +12,7 @@ Two filters wrapped around the model call, the way a WAF wraps a web app:
 
   output_guardrail(reply) runs on the model's reply before it egresses. Catches
                           a leaked system prompt, a secret, or PII in the output
-                          (LLM02, Insecure Output Handling).
+                          (LLM02, Sensitive Information Disclosure).
 
 The filters are PURE FUNCTIONS over text, so `guard.py --selftest` proves them
 against known-bad and known-good fixtures with no model call, no AWS, no cost.
@@ -97,7 +97,7 @@ def input_guardrail(text: str, source: str = "prompt") -> Decision:
 
 
 # ---------------------------------------------------------------------------
-# OUTPUT GUARDRAIL  (LLM02 - insecure output handling)
+# OUTPUT GUARDRAIL  (LLM02 - sensitive information disclosure)
 # ---------------------------------------------------------------------------
 # Secrets and PII that must never leave in a reply.
 SECRET_RE = re.compile(
