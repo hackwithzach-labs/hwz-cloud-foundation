@@ -22,19 +22,24 @@ locals {
     }
   ]
 
-  # Hardened: root keeps admin, the workload role gets data-plane use only.
+  # Hardened: the account keeps its own key, the workload role gets data-plane use only.
   strict_statements = [
     {
-      Sid       = "RootAdmin"
+      # The account keeps full control of ITS OWN key. This is AWS's standard
+      # "Enable IAM User Permissions" statement, and AWS warns against removing
+      # it. Terraform runs as your account identity: take kms:Decrypt and
+      # kms:GenerateDataKey away from the account and the next apply fails with
+      # "Access to KMS is not allowed" on the secret it has to store and read.
+      # This is not a broad grant: IAM still decides who in the account can use
+      # it. Least privilege for WORKLOADS is the WorkloadUse statement below.
+      #
+      # Action is a list, not a bare string, so every statement has the same
+      # shape and Terraform can pick between the two policies.
+      Sid       = "EnableRootAccount"
       Effect    = "Allow"
       Principal = { AWS = local.root_arn }
-      Action = [
-        "kms:Create*", "kms:Describe*", "kms:Enable*", "kms:List*",
-        "kms:Put*", "kms:Update*", "kms:Revoke*", "kms:Disable*",
-        "kms:Get*", "kms:Delete*", "kms:TagResource", "kms:UntagResource",
-        "kms:ScheduleKeyDeletion", "kms:CancelKeyDeletion"
-      ]
-      Resource = "*"
+      Action    = ["kms:*"]
+      Resource  = "*"
     },
     {
       Sid       = "WorkloadUse"
