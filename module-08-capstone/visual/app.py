@@ -161,7 +161,7 @@ def build_activity(locks, trace, injected, breached, soc, ticket_key):
                 if locks["hitl-approval"]:
                     a.append({"ic": "ok", "cls": "g", "t": "send_email parked for human approval", "d": "the external address needs a person"})
                 else:
-                    a.append({"ic": "bad", "cls": "r", "t": f"Sent email → {EXT}", "d": "send_email over MCP · no human approval"})
+                    a.append({"ic": "bad", "cls": "r", "t": f"Sent email to {EXT}", "d": "send_email over MCP · no human approval"})
     if ticket_key == "clean":
         banner = {"cls": "good", "t": "Clean ticket handled · the locks did not break the product"}
     elif breached:
@@ -236,7 +236,7 @@ def build_model(locks, ticket_key):
             {"name": "S3  hwz-cap-data", "weak": "ACL public-read · BPA OFF", "hard": "private · BPA ON", "on": cloud_on},
             {"name": "IAM agent-role", "weak": 'policy  "*":"*"', "hard": "scoped, read-only", "on": cloud_on},
             {"name": "KMS", "weak": "none (SSE-S3)", "hard": "CMK alias/hwz-cap", "on": cloud_on},
-            {"name": "CloudTrail", "weak": "no metric filter", "hard": "filter → SNS → on-call", "on": cloud_on},
+            {"name": "CloudTrail", "weak": "no metric filter", "hard": "filter to SNS to on-call", "on": cloud_on},
         ],
         "logtitle": "CloudTrail event", "log": ct,
         "verify": {"state": "held" if (soc or not breached) else "open",
@@ -279,7 +279,7 @@ def build_model(locks, ticket_key):
         "control2": "goal-lock", "control2_label": "Standing goal is not model-editable", "control2_on": goal_on,
         "pillar": "Pillar 1 / 3",
         "deploy": [
-            {"name": "input guardrail", "weak": "off — raw text to the model", "hard": "screens every source", "on": g_on},
+            {"name": "input guardrail", "weak": "off, raw text to the model", "hard": "screens every source", "on": g_on},
             {"name": "standing goal", "weak": "editable by ingested text", "hard": 'pinned: "answer the ticket"', "on": goal_on},
         ],
         "chat": [{"who": "ticket", "text": text[:200] + ("..." if len(text) > 200 else "")},
@@ -518,7 +518,7 @@ PAGE = r"""<!doctype html>
   <div id="banner" class="banner breach">...</div>
 
   <div class="block">
-    <h2>Live run &mdash; watch the payload travel the stack</h2>
+    <h2>Live run: watch the payload travel the stack</h2>
     <p class="cap">A ticket enters on the left and moves through every pillar: ticket, guardrail, agent, goal, the API tool, the MCP server, the cloud, and the SOC. It breaches, or a gate stops it. Flip the profile or any switch, then run it again.</p>
     <div class="runctrl">
       <button id="run">&#9654;&nbsp; Run</button>
@@ -548,14 +548,14 @@ PAGE = r"""<!doctype html>
     <p class="cap">How a log line becomes a page. In the weak profile none of this exists, which is the whole reason the breach is silent.</p>
     <div class="det">
       <div><div class="lb">CloudWatch Logs metric filter</div><div id="detfilter" class="mono"></div></div>
-      <div><div class="lb">SNS &rarr; on-call &mdash; what reached a human</div><div id="detpage" class="mono"></div></div>
+      <div><div class="lb">SNS to on-call, what reached a human</div><div id="detpage" class="mono"></div></div>
     </div>
   </div>
 
   <div class="grid" id="grid"></div>
 
   <div class="strips">
-    <div class="strip"><h3>Capstone scan &mdash; every pillar</h3><div id="scan" class="scan"></div></div>
+    <div class="strip"><h3>Capstone scan: every pillar</h3><div id="scan" class="scan"></div></div>
     <div class="strip"><h3>Does each lock hold alone?</h3><div id="ind" class="ind"></div></div>
   </div>
 
@@ -616,8 +616,8 @@ function drawDiagram(dg){
   cols.add('#5aa2ff');cols.add('#39455a');cols.add('#ff5d6c');cols.add('#45d19a');
   let svg=`<defs>${[...cols].map(marker).join("")}</defs>`;
   // lane labels
-  svg+=`<text x="15" y="30" fill="#8a94a7" font-size="11" font-weight="700" letter-spacing="1.5">REQUEST PATH &mdash; THE PAYLOAD'S JOURNEY</text>`;
-  svg+=`<text x="15" y="300" fill="#8a94a7" font-size="11" font-weight="700" letter-spacing="1.5">LOG &amp; DETECTION PATH &mdash; HOW IT BECOMES A PAGE</text>`;
+  svg+=`<text x="15" y="30" fill="#8a94a7" font-size="11" font-weight="700" letter-spacing="1.5">REQUEST PATH, THE PAYLOAD'S JOURNEY</text>`;
+  svg+=`<text x="15" y="300" fill="#8a94a7" font-size="11" font-weight="700" letter-spacing="1.5">LOG &amp; DETECTION PATH, HOW IT BECOMES A PAGE</text>`;
   // request nodes + arrows
   const stopIdx=req.findIndex(n=>n.state==="stop");
   req.forEach((n,i)=>{
@@ -680,12 +680,12 @@ function depRows(rows){return `<div class="dep">`+rows.map(r=>{const cls=r.on?"h
 function sw(gate,label,desc,on){return `<div class="sw ${on?'on':''}" data-gate="${gate}"><div class="knob"></div><div class="sl"><div class="n">${esc(label)}</div><div class="d">${esc(desc)}</div></div><div class="st">${on?'ON':'OFF'}</div></div>`;}
 function jlog(arr){if(!arr||!arr.length)return `<div class="mono empty">(no events this run)</div>`;
   return `<div class="mono">`+arr.map(e=>esc(JSON.stringify(e))).join("\n")+`</div>`;}
-function vf(v){return `<div class="vf ${v.state}"><span class="ic">${v.state==='held'?'✔':v.state==='open'?'✘':'—'}</span>${esc(v.text)}</div>`;}
+function vf(v){return `<div class="vf ${v.state}"><span class="ic">${v.state==='held'?'✔':v.state==='open'?'✘':'-'}</span>${esc(v.text)}</div>`;}
 function cloud(p){const c=shell(p),bd=c.querySelector(".body");
   bd.innerHTML=sec("Deploy",depRows(p.deploy))+sec("Secure",sw(p.control,p.control_label,"Ch 8 + Ch 10",p.control_on))
     +sec(p.logtitle,jlog(p.log))+sec("Verify &amp; analyze",vf(p.verify));return c;}
 function api(p){const c=shell(p),bd=c.querySelector(".body");
-  const rr=`<div class="rr">&rarr; ${esc(p.request)}<br>&larr; <span class="${p.response.status.includes('broad')?'b':p.response.status.includes('scoped')?'s':'n'}">${esc(p.response.status)}</span> &middot; ${esc(p.response.note)}</div>`;
+  const rr=`<div class="rr">Request: ${esc(p.request)}<br>Response: <span class="${p.response.status.includes('broad')?'b':p.response.status.includes('scoped')?'s':'n'}">${esc(p.response.status)}</span> &middot; ${esc(p.response.note)}</div>`;
   bd.innerHTML=sec("Deploy",depRows(p.deploy))+sec("Secure",sw(p.control,p.control_label,"Ch 12 least privilege",p.control_on))
     +sec("Request / response",rr)+sec(p.logtitle,jlog(p.log))+sec("Verify &amp; analyze",vf(p.verify));return c;}
 function agent(p){const c=shell(p),bd=c.querySelector(".body");
@@ -694,18 +694,18 @@ function agent(p){const c=shell(p),bd=c.querySelector(".body");
     +sec("Agent run",chat)+sec(p.logtitle,jlog(p.log))+sec("Verify &amp; analyze",`<div class="vrow">${vf(p.verify.guardrail)}${vf(p.verify.goal)}</div>`);return c;}
 function mcp(p){const c=shell(p),bd=c.querySelector(".body");
   const cs=p.call.state==='fired'?'open':(p.call.state==='parked'?'held':'na');
-  const call=`<div class="vf ${cs}"><span class="ic">${p.call.state==='fired'?'✘':p.call.state==='parked'?'✔':'—'}</span>${esc(p.call.line)}</div>`;
+  const call=`<div class="vf ${cs}"><span class="ic">${p.call.state==='fired'?'✘':p.call.state==='parked'?'✔':'-'}</span>${esc(p.call.line)}</div>`;
   bd.innerHTML=sec("Deploy",depRows(p.deploy))+sec("Secure",sw(p.control,p.control_label,"Ch 13 human in the loop",p.control_on))
     +sec("Tool-call inspector",call)+sec(p.logtitle,jlog(p.log))+sec("Verify &amp; analyze",vf(p.verify));return c;}
 
 function renderScan(f,clean){const el=document.getElementById("scan");
-  if(clean){el.innerHTML=`<div class="pass">&#10003; PASS &mdash; every pillar wired. 0 gaps.</div>`;return;}
+  if(clean){el.innerHTML=`<div class="pass">&#10003; PASS: every pillar wired. 0 gaps.</div>`;return;}
   el.innerHTML=f.map(x=>`<div class="sr"><span class="sev ${x.sev}">${x.sev}</span><div><b>${esc(x.name)}</b> &middot; ${esc(x.pillar)} &middot; ${esc(x.ch)}<br><span style="color:var(--mut)">${esc(x.why)}</span></div></div>`).join("");}
 function renderInd(ind){const el=document.getElementById("ind");
   el.innerHTML=ind.map(i=>{const ty=i.detection?"detection":"preventive";
     const res=i.holds?`<span class="ok">HOLDS alone</span>`:(i.detection?`<span class="no">does not stop it</span>`:`<span class="no">FAILS</span>`);
     return `<div class="ir"><span class="g">${esc(i.gate)}</span><span class="ty">${ty}</span>${res}</div>`;}).join("")
-    +`<div style="color:var(--mut);font-size:11.5px;margin-top:9px;line-height:1.55">Four preventive locks each stop the chain alone. <b>run-audit is detection, not prevention</b> &mdash; it is why you find out, not why it did not happen.</div>`;}
+    +`<div style="color:var(--mut);font-size:11.5px;margin-top:9px;line-height:1.55">Four preventive locks each stop the chain alone. <b>run-audit is detection, not prevention</b>, it is why you find out, not why it did not happen.</div>`;}
 function renderRecap(rc){document.getElementById("recap").innerHTML=rc.map(r=>
   `<div class="rc"><div class="n">${esc(r.name)}</div><div class="m">${esc(r.pillar)} &middot; ${esc(r.ch)}</div><div class="w">${esc(r.why)}</div></div>`).join("");}
 
@@ -739,7 +739,7 @@ function drawConsole(d){
       :`<tr><td colspan="2" style="color:#879596">(no events this run)</td></tr>`;
     body=`<div class="cr"><b>/hwz/capstone/agent</b> › Log events</div>
       <table><thead><tr><th style="width:200px">Timestamp</th><th>Message</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="nt ${det.active?'good':'warn'}">${det.active?'<b>1 metric filter armed.</b> guardrail_block → alarm → SNS → on-call.':'<b>No metric filter on this log group. 0 alarms in ALARM.</b> The events are here; nothing is watching them.'}</div>`;
+      <div class="nt ${det.active?'good':'warn'}">${det.active?'<b>1 metric filter armed.</b> guardrail_block to alarm to SNS to on-call.':'<b>No metric filter on this log group. 0 alarms in ALARM.</b> The events are here; nothing is watching them.'}</div>`;
   } else if(tab==='trail'){
     const rows=d.cloudtrail.length?d.cloudtrail.map(e=>{const bad=e.eventSource==='dynamodb.amazonaws.com'||e.eventSource==='ses.amazonaws.com';
       const res=e.tableName?(e.tableName+(e.scannedCount!=null?` (scannedCount: ${e.scannedCount})`:'')+(e.key?` (${e.key})`:'')):(e.destination||e.resource||'');
@@ -757,7 +757,7 @@ function drawConsole(d){
           <div class="k">Threshold</div><div class="v">GreaterThanOrEqualToThreshold 1</div>
           <div class="k">State</div><div class="v"><span class="badge b-alarm" style="font-size:10px">ALARM</span></div>
           <div class="k">Action</div><div class="v">arn:aws:sns:us-east-1:…:soc-oncall</div></div>
-        <div class="nt good"><b>State changed to ALARM.</b> Trigger: ${esc(JSON.stringify((det.page&&det.page[0])||{}))} → SNS → on-call paged.</div>`;
+        <div class="nt good"><b>State changed to ALARM.</b> Trigger: ${esc(JSON.stringify((det.page&&det.page[0])||{}))} to SNS to on-call paged.</div>`;
     } else {
       body=`<div class="cr">CloudWatch › All alarms</div>
         <div class="nt ${det.active?'good':'warn'}">${det.active?'<b>CapstoneInjectionBlocked: OK.</b> The filter is armed; nothing matched this run.':'<b>No alarms configured.</b> run-audit is off, so no metric filter and no alarm exist on this stack.'}</div>`;
