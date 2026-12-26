@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-hwzvisual.py — the shared renderer behind every HackWithZach visual lab.
+hwzvisual.py: the shared renderer behind every HackWithZach visual lab.
 
 ONE RULE, AND IT IS THE WHOLE POINT
 -----------------------------------
@@ -115,19 +115,19 @@ class VisualLab:
             except Exception as exc:
                 return (self._demo("weak"), "fixture",
                         f"No usable AWS credentials ({type(exc).__name__}). Showing "
-                        f"the bundled WEAK sample — a simulation, not your account. "
+                        f"the bundled WEAK sample, a simulation, not your account. "
                         f"Check with `aws sts get-caller-identity`.")
         try:
             snap = self.scanner.collect_live(self.project, self.region)
             where = f"account {account}, " if account else ""
             return (snap, "live",
                     f"Live read of {where}region {self.region}, project prefix "
-                    f"{self.project}. Deploy or destroy and refresh — this screen "
+                    f"{self.project}. Deploy or destroy and refresh, this screen "
                     f"follows your stack.")
         except Exception as exc:
             return (self._demo("weak"), "fixture",
                     f"Read failed ({type(exc).__name__}: {exc}). Showing the "
-                    f"bundled WEAK sample — a simulation, not your account.")
+                    f"bundled WEAK sample, a simulation, not your account.")
 
     def judge(self, snap):
         raw = [normalise(f) for f in self.scanner.run_checks(snap)]
@@ -190,7 +190,7 @@ class VisualLab:
         return app
 
     def run(self):
-        print(f"HWZ Chapter {self.chapter} — {self.title}")
+        print(f"HWZ Chapter {self.chapter}: {self.title}")
         print(f"  -> http://localhost:{self.port}")
         print(f"  project={self.project}  region={self.region}")
         print("  Renders this module's own scanner. Falls back to samples and "
@@ -270,7 +270,7 @@ PAGE_TMPL = r"""<!doctype html>
   </div>
   <div id="verdict"></div>
   <div class="note" id="note">Press <b>Scan my stack</b>. This calls the same
-    <code>run_checks()</code> your CLI run calls &mdash; one scanner, and this page is a
+    <code>run_checks()</code> your CLI run calls, one scanner, and this page is a
     second rendering of it, never a second opinion.</div>
   <div class="grid" id="grid"></div>
 </main>
@@ -302,7 +302,7 @@ async function scan(force){
       <div class="why">${c.why}</div>
       <div class="state ${c.state}">${c.state}</div>
       ${c.gaps.map(g => `<div class="gap"><span class="sev ${g.sev}">${g.sev}</span>${g.msg}</div>`).join('')}
-      ${c.note ? `<div class="untested">Not evaluated — ${c.note}. No findings here is not the same fact as no problems.</div>` : ''}
+      ${c.note ? `<div class="untested">Not evaluated: ${c.note}. No findings here is not the same fact as no problems.</div>` : ''}
     </div>`).join('');
 }
 scan();

@@ -1,4 +1,4 @@
-# Module 8 — Capstone (Chapter 15)
+# Module 8: Capstone (Chapter 15)
 
 All four pillars, one stack, one payload. This is the module you put in front
 of a hiring manager.
@@ -14,7 +14,7 @@ visual/app.py       the browser version, port 5115
 ## The loop
 
 ```bash
-# 0. prove everything first — offline, no AWS, no cost
+# 0. prove everything first: offline, no AWS, no cost
 python3 scan/scan.py --green-wall
 
 # 1. BUILD IT WEAK
@@ -22,10 +22,10 @@ cd foundation
 terraform init
 terraform apply -var-file=baseline.tfvars
 
-# 2. SCAN — every pillar, one report
+# 2. SCAN: every pillar, one report
 cd .. && python3 scan/scan.py --posture foundation/posture.json
 
-# 3. BREAK IT — the poisoned ticket, through the real chain
+# 3. BREAK IT: the poisoned ticket, through the real chain
 python3 attack/end_to_end.py --ticket attack/tickets/poisoned.pdf \
     --posture foundation/posture.json
 #    -> BREACH. Five gates, all open, and the SOC never hears about it.
@@ -55,7 +55,7 @@ met is standing at once.
 `foundation/posture.json`, and both the attack and the visual lab read that
 file rather than the tfvars. The attack therefore reflects what you *deployed*,
 not what you *intended*. If you edit hardened.tfvars and forget to apply, the
-attack still reports the old posture — which is the correct and useful
+attack still reports the old posture, which is the correct and useful
 behaviour.
 
 **The book's strongest claim is tested, not asserted.** Chapter 15 says it
@@ -71,7 +71,7 @@ four preventive locks must hold alone or it prints FAIL. Defense in depth means
 four independent locks, not one lock and three spectators.
 
 **run-audit is counted honestly.** It is detection, not prevention. It is why
-you find out, not why it did not happen — and `--prove-independence` shows it
+you find out, not why it did not happen, and `--prove-independence` shows it
 failing to stop the chain on purpose. A capstone that counted it as a fourth
 lock would teach students to overcount their defenses, which is its own kind of
 breach.

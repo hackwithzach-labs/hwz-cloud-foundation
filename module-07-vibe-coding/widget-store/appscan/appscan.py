@@ -408,7 +408,7 @@ CHECKS = [
                "of a sentence.",
          closes="Treat the reply as display text. Prices, discounts and actions "
                 "come from server-side data and a fixed allow-list.",
-         fw="OWASP LLM02 · LLM08 · NIST SI-10"),
+         fw="OWASP LLM10 · LLM03 · NIST SI-10"),
     dict(id="unescaped-output", sev=HIGH, fn=_unescaped_output,
          means="User text and model text reach the page as markup, so a review "
                "or an answer can carry script.",
@@ -461,7 +461,7 @@ CHECKS = [
                 "succeeded and one that failed look identical afterwards.",
          closes="Log who asked, what they asked, what came back, and whether "
                 "it matched a detection pattern.",
-         fw="OWASP LLM08 · NIST AU-2"),
+         fw="OWASP LLM03 · NIST AU-2"),
     dict(id="no-security-headers", sev=LOW, fn=_no_headers,
          means="No CSP and no nosniff, so an escaping mistake has nothing "
                "behind it.",
@@ -498,7 +498,7 @@ CHECKS = [
          closes="Give the assistant a named read-only role and a capability "
                 "allow-list. Pricing, orders and accounts are not on it, so a "
                 "steered reply has nothing to reach.",
-         fw="OWASP LLM06 · LLM08 · NIST AC-6"),
+         fw="OWASP LLM02 · LLM03 · NIST AC-6"),
     dict(id="no-audit-log", sev=MED, fn=_no_audit_log,
          means="Sign-ins, admin actions and state changes leave no record, so "
                "there is nothing to detect an attack with and nothing to review "

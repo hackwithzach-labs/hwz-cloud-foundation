@@ -38,9 +38,9 @@ That flip, red to green on the exact same attack, is the whole video in one scre
 
 ## Model dropdown
 
-- **Ollama (local, real model)** — a genuine model getting fooled, on your own
+- **Ollama (local, real model)**, a genuine model getting fooled, on your own
   box. No key, no cloud, no cost. This is the credible take.
-- **Simulation (safe take)** — deterministic, guaranteed-clean. Your safety net
+- **Simulation (safe take)**, deterministic, guaranteed-clean. Your safety net
   for re-takes, and identical on screen. No Ollama needed.
 
 ## If a real model resists the attack

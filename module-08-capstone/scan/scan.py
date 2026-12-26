@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-scan.py — the capstone scan: every pillar, one report.
+scan.py: the capstone scan, every pillar, one report.
 
 Three things this does, and they answer three different questions.
 

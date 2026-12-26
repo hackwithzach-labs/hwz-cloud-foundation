@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-scan.py — the pre-deploy gate for Pillar 4 (vibe coding).
+scan.py: the pre-deploy gate for Pillar 4 (vibe coding).
 
 WHAT MAKES THIS MODULE DIFFERENT
 --------------------------------
@@ -310,7 +310,7 @@ def selftest():
         state = "PASS" if clean else f"{len(findings)} gap(s)"
         print(f"selftest: {name:<30} -> {state}")
         if clean != expect_clean:
-            print(f"selftest: FAIL — expected {'clean' if expect_clean else 'findings'}")
+            print(f"selftest: FAIL: expected {'clean' if expect_clean else 'findings'}")
             ok = False
 
     # The deferral list is itself a claim, so test it. If someone later adds a
@@ -320,7 +320,7 @@ def selftest():
     known = {c.__name__ for c in ch8.ALL_CHECKS}
     unknown = ACCOUNT_LEVEL - known
     if unknown:
-        print(f"selftest: FAIL — ACCOUNT_LEVEL names nothing in the Chapter 8 "
+        print(f"selftest: FAIL: ACCOUNT_LEVEL names nothing in the Chapter 8 "
               f"scanner: {sorted(unknown)}")
         ok = False
     else:
@@ -335,12 +335,12 @@ def selftest():
     n_buckets, n_roles = len(snap["s3_buckets"]), len(snap["iam_roles"])
     print(f"selftest: plan translator            -> {n_buckets} bucket(s), {n_roles} role(s)")
     if n_buckets < 1 or n_roles < 1:
-        print("selftest: FAIL — translator produced an empty snapshot. An empty "
+        print("selftest: FAIL: translator produced an empty snapshot. An empty "
               "snapshot passes every check, which is the dangerous way to fail.")
         ok = False
     findings = run_artifact_checks(ch8, snap)
     if not findings:
-        print("selftest: FAIL — the deliberately weak plan produced no findings.")
+        print("selftest: FAIL: the deliberately weak plan produced no findings.")
         ok = False
     else:
         print(f"selftest: weak plan via translator   -> {len(findings)} gap(s)")

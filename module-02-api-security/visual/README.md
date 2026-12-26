@@ -1,14 +1,14 @@
-# Chapter 9 — API Security (visual lab)
+# Chapter 9: API Security (visual lab)
 
 Four controls as cards, proved by firing the four attacks at your **running
 API** and reading `attack.py`'s own verdicts.
 
 ```bash
-# terminal 1 — the API, weak
+# terminal 1: the API, weak
 $env:HWZ_PROFILE="baseline"
 python -m uvicorn app.main:app --port 8000
 
-# terminal 2 — the lab
+# terminal 2: the lab
 pip install -r requirements.txt
 python app.py                     # http://localhost:5109
 ```
@@ -24,7 +24,7 @@ Every card goes green without one line of code changing. That is the chapter.
 
 ## The rule this lab obeys
 
-Module 2 has no scanner, because its weak/hardened switch is not in the cloud —
+Module 2 has no scanner, because its weak/hardened switch is not in the cloud,
 it is `HWZ_PROFILE` in the app process. So `apiprobe.py` gives this chapter the
 same `collect_live()` / `run_checks()` pair every other module has, and it
 **imports `attack.py`'s judges rather than copying them**:
@@ -41,7 +41,7 @@ own code. If a judge changes tomorrow, this changes with it.
 ## If the API is not running
 
 You get one finding that tells you exactly what to start, rather than four
-confusing timeouts. That is deliberate — fail fast and say why.
+confusing timeouts. That is deliberate, fail fast and say why.
 
 ## A4 and the honest caveat
 

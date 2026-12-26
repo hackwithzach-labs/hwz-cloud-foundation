@@ -1,5 +1,5 @@
 ###############################################################################
-# Module 5: AI APIs and MCP (Pillar 2) — root composition.
+# Module 5: AI APIs and MCP (Pillar 2), root composition.
 #
 # The Ch8 foundation and the Ch9 API deploy PINNED HARDENED; only THIS pillar's
 # new layer -- the MCP server and its tools -- starts weak, gated on the five
@@ -44,7 +44,7 @@ module "foundation" {
   environment = var.environment
   region      = var.region
 
-  ssh_ingress_cidr               = "10.20.0.0/16"
+  https_ingress_cidr             = "10.20.0.0/16"
   vpc_flow_logs                  = true
   s3_block_public_access         = true
   s3_default_encryption          = true

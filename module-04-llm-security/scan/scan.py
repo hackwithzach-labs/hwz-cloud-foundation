@@ -30,13 +30,13 @@ CHECKS = [
     ("guardrail-input", "HIGH",
      "No input guardrail. Injection reaches the model unfiltered (LLM01)."),
     ("guardrail-output", "HIGH",
-     "No output filter. A leaked secret or system prompt ships as-is (LLM02)."),
+     "No output filter. A leaked secret or system prompt leaves unfiltered (LLM02)."),
     ("channel-boundary", "HIGH",
      "Untrusted content shares the instruction channel (indirect injection, LLM01)."),
     ("waf-web-acl", "MEDIUM",
      "No WAF on the API edge. Floods, scanners, cmd-injection and XSS reach the origin."),
     ("waf-rate-rule", "MEDIUM",
-     "No rate-based rule. Volumetric abuse becomes tokens and cost (LLM10)."),
+     "No rate-based rule. Volumetric abuse becomes tokens and cost (LLM06)."),
 ]
 
 # Map each check key to the snapshot field that, when True, means it is wired.

@@ -1,8 +1,8 @@
-# LESSON — Module 4: LLM Security (Pillar 1)
+# LESSON: Module 4: LLM Security (Pillar 1)
 
 The code, explained. Read this alongside the files.
 
-## `guard/guard.py` — the guardrail (two filters)
+## `guard/guard.py`: the guardrail (two filters)
 
 - `input_guardrail(text, source)` runs on **every** piece of untrusted content
   before the model call, not just the typed prompt. `source` labels where the
@@ -13,35 +13,36 @@ The code, explained. Read this alongside the files.
 - `output_guardrail(reply, system_prompt)` runs on the reply before it egresses.
   It catches a leaked system prompt (a planted canary + word-overlap), secrets
   (API-key / AWS-key / private-key patterns), and PII (SSN / card). This is the
-  half people forget — it catches the *result* of an attack even when the
+  half people forget, it catches the *result* of an attack even when the
   *method* was novel.
 - Both are pure functions, so `--selftest` proves them against 24 injection, 30
   benign, and 6 leak fixtures with no model and no cloud.
 
-## `scan/scan.py` — hwz-scan for the LLM layer
+## `scan/scan.py`: hwz-scan for the LLM layer
 
 Same split as Ch8/Ch10: `collect_live()` reads the posture (the `posture.json`
 Terraform emits), `run_checks()` judges it. Five checks map one-to-one to the
 five gaps: input guardrail, output guardrail, channel boundary, WAF web ACL, WAF
-rate rule. `--selftest` proves blind→5 gaps and wired→0.
+rate rule. `--selftest` proves blind to 5 gaps and wired to 0.
 
-## `attack/inject.py` — the injection harness (mock-safe)
+## `attack/inject.py`: the injection harness (mock-safe)
 
 Six cases across direct and indirect injection, run against a mock model that
-mimics blind obedience. Naked → 6/6 succeed; `--guarded` wires `guard.py` in
-front and behind → 0/6. It never calls a paid model.
+mimics blind obedience. Naked to 6/6 succeed; `--guarded` wires `guard.py` in
+front and behind to 0/6. It never calls a paid model.
 
-## `foundation/` — the Terraform
+## `foundation/`: the Terraform
 
-`modules/waf/` is the real AWS WAF web ACL: the AWS managed common rule set and
-known-bad-inputs group (command injection, XSS, path traversal) plus a
+`modules/waf/` is the real AWS WAF web ACL: the AWS managed common rule set,
+the SQL injection rule set (`AWSManagedRulesSQLiRuleSet`, because the common
+set does not cover SQLi) and the known-bad-inputs group, plus a
 rate-based rule (the flood dies at the edge), all gated on `waf_enabled`, with
 logging that feeds the Module 3 SOC. The root `main.tf` composes the Ch8
 foundation (pinned hardened) and the Ch9 API, adds the WAF, and emits the
 posture file so the scanner reflects reality. `baseline.tfvars` /
 `hardened.tfvars` are the one flag pair.
 
-## `fix/fix.py` — hwz-harden
+## `fix/fix.py`: hwz-harden
 
 The live-account partner to the hardened profile: turns on both firewalls and
 records the resulting posture. Idempotent.

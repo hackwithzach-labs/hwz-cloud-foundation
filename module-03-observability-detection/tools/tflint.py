@@ -183,7 +183,7 @@ def main():
         for p in problems:
             print("  -", p)
         return 1
-    print("tflint: clean — parse OK, variables/outputs/module wiring consistent")
+    print("tflint: clean, parse OK, variables/outputs/module wiring consistent")
     return 0
 
 

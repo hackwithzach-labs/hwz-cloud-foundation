@@ -31,7 +31,9 @@ winget install --id Python.Python.3.12
 On macOS with Homebrew:
 
 ```bash
-brew install awscli terraform python3
+brew tap hashicorp/tap
+brew install hashicorp/tap/terraform
+brew install awscli python3
 ```
 
 On Linux, use your package manager for the AWS CLI and Python, and install Terraform from HashiCorp's apt or yum repository.

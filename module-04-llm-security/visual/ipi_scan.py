@@ -38,7 +38,7 @@ LAYERS = [
      "Lookup tool is not bound to the session identity (cross-account lookup possible).",
      r"SESSION_CUSTOMER|lookup_account_bound|ACCOUNTS\.get\(SESSION_CUSTOMER"),
     ("output-filter", "HIGH",
-     "No output filter; a secret in the reply would ship as-is.",
+     "No output filter; a secret in the reply would leave unfiltered.",
      r"SECRET\s*=\s*re\.compile|output_blocked|blocked by output filter"),
     ("detection-log", "MEDIUM",
      "No detection logging; a cross-account attempt would be silent.",
@@ -71,7 +71,7 @@ def report(path: str, gaps: list[dict]) -> int:
 
 
 # ---------------------------------------------------------------------------
-# SELF-TEST — proves the scan against a known-bad and known-good source.
+# SELF-TEST, proves the scan against a known-bad and known-good source.
 # ---------------------------------------------------------------------------
 VULN_SIG = '''
 content = f"A customer submitted this support ticket:\\n\\n{ticket_text}"

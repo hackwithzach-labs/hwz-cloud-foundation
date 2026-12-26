@@ -1,8 +1,8 @@
-# LESSON — Module 5: AI APIs and MCP (Pillar 2)
+# LESSON: Module 5: AI APIs and MCP (Pillar 2)
 
 The code, explained.
 
-## `guard/toolguard.py` — the tool-call guardrail
+## `guard/toolguard.py`: the tool-call guardrail
 
 Two pure functions. `input_guardrail(tool, args)` runs on the model's decision
 before the tool executes: it blocks dangerous tools (`delete_account`,
@@ -14,31 +14,31 @@ instruction, a secret, or PII is blocked, because a poisoned result is indirect
 injection wearing a tool's uniform. `--selftest` proves both against 18 injected
 calls, 20 legitimate calls, and 8 poisoned results.
 
-## `scan/scan.py` — hwz-scan for the tool layer
+## `scan/scan.py`: hwz-scan for the tool layer
 
 Same split as every scanner: `collect_live()` reads the posture (the
 `posture.json` the Terraform emits), `run_checks()` judges it. Five checks map to
 the five gaps: MCP auth, per-tool least privilege, tool-call guardrail, tool
-allowlist, egress lock. `--selftest` proves unlocked→5 and locked→0.
+allowlist, egress lock. `--selftest` proves unlocked to 5 and locked to 0.
 
-## `attack/toolattack.py` — the tool-abuse harness (mock-safe)
+## `attack/toolattack.py`: the tool-abuse harness (mock-safe)
 
 Five abuses against a mock MCP and mock tools: excessive agency, SSRF egress,
-tool poisoning, poisoned result, open MCP. Unlocked → 5/5. `--guarded` wires the
-guardrail in front of and behind each call and requires MCP auth → 0/5, each
+tool poisoning, poisoned result, open MCP. Unlocked to 5/5. `--guarded` wires the
+guardrail in front of and behind each call and requires MCP auth to 0/5, each
 dying at a different lock.
 
-## `foundation/` — the Terraform
+## `foundation/`: the Terraform
 
 `modules/tools/` is the control that matters most: when `tool_least_priv` is on,
 each tool gets its OWN scoped role (`lookup_account` reads one table;
 `send_email` calls SES only); when off, every tool shares one broad role with
-`dynamodb:*`, `ses:*`, `s3:*`, `secretsmanager:*` — the weak default the scanner
+`dynamodb:*`, `ses:*`, `s3:*`, `secretsmanager:*`, the weak default the scanner
 flags. The root `main.tf` composes the Ch8 foundation and Ch9 API pinned
 hardened, adds the tools, and emits the posture file. `baseline.tfvars` /
 `hardened.tfvars` are the one flag set.
 
-## `fix/fix.py` — hwz-harden
+## `fix/fix.py`: hwz-harden
 
 The live-account partner: locks the MCP + tool layer and records the posture.
 Idempotent.

@@ -27,7 +27,7 @@ jobs:
         run: python3 module-07-vibe-coding/scan/scan.py --selftest
 
       - name: Plan
-        working-directory: generated/hardened
+        working-directory: module-07-vibe-coding/generated/hardened
         run: |
           terraform init -backend=false
           terraform plan -out plan.out

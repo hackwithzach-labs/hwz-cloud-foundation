@@ -1,5 +1,5 @@
 ###############################################################################
-# Module 6: Agentic AI Security (Pillar 3) — root composition.
+# Module 6: Agentic AI Security (Pillar 3), root composition.
 #
 # The deepest composition in the course before the capstone. Three proven
 # layers, pinned hardened, and one new layer that starts weak:
@@ -51,7 +51,7 @@ module "foundation" {
   environment = var.environment
   region      = var.region
 
-  ssh_ingress_cidr               = "10.20.0.0/16"
+  https_ingress_cidr             = "10.20.0.0/16"
   vpc_flow_logs                  = true
   s3_block_public_access         = true
   s3_default_encryption          = true

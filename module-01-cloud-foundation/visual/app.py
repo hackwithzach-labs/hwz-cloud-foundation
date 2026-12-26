@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Chapter 8 — Cloud Foundation, as a visual lab.
+Chapter 8: Cloud Foundation, as a visual lab.
 
 Six control families as cards, scanned by the SAME scan/scan.py your terminal
 runs. Nothing here talks to AWS or re-checks anything; it imports the scanner
@@ -51,7 +51,7 @@ lab = VisualLab(
     scanner=scanner,
     chapter=8,
     pillar="Pillar: Cloud",
-    title="Cloud Foundation — weak vs hardened",
+    title="Cloud Foundation: weak vs hardened",
     subtitle="Six control families. The ground every later chapter stands on.",
     cards=CARDS,
     weak_word="WEAK",

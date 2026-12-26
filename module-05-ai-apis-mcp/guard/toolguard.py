@@ -12,7 +12,7 @@ Two filters wrap every tool call:
 
   output_guardrail(result)      runs on the tool's RESULT, before the model
                                 sees it. A poisoned tool result is indirect
-                                injection wearing a tool's uniform (LLM01/LLM06),
+                                injection wearing a tool's uniform (LLM01/LLM03),
                                 so a result that carries an instruction, a
                                 secret, or PII is blocked.
 

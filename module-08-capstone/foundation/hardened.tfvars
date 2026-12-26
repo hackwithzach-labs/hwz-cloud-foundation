@@ -1,4 +1,4 @@
-# hardened.tfvars — all four pillars, plus the SOC.
+# hardened.tfvars, all four pillars, plus the SOC.
 #
 # Same stack, same payload, different outcome. Run the identical attack after
 # applying this and watch it die at the first lock it meets.

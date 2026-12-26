@@ -5,7 +5,7 @@
 #
 # Every loop control is off. This is an autonomous agent with a mutable goal,
 # unguarded memory, one broad role, no step cap, no human gate, and no audit.
-# It DEPLOYS CLEAN — it is not broken, it is wide open. Scan it, run the abuse
+# It DEPLOYS CLEAN, it is not broken, it is wide open. Scan it, run the abuse
 # harness, understand every hole, then harden.
 ###############################################################################
 

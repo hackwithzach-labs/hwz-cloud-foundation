@@ -4,7 +4,7 @@
 # The control that matters most: when tool_least_priv is on, each tool assumes
 # its OWN scoped role (lookup_account reads one table; send_email calls SES and
 # nothing else), so an injection that reaches a dangerous tool dies in IAM. When
-# it is off, every tool shares one broad role — the model's role — and a single
+# it is off, every tool shares one broad role, the model's role, and a single
 # compromised tool can do everything.
 # -----------------------------------------------------------------------------
 

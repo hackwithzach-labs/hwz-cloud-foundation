@@ -1,7 +1,7 @@
 ###############################################################################
 # generated/hardened/main.tf
 #
-# AI OUTPUT, UNEDITED — from the second prompt in ../prompts/02-hardened-prompt.txt.
+# AI OUTPUT, UNEDITED, from the second prompt in ../prompts/02-hardened-prompt.txt.
 #
 # Same assistant, same task, same amount of your time. The only difference is
 # that the ask carried the Chapter 8 control map. Run the identical gate:

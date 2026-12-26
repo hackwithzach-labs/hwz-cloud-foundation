@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ci/gate.sh — the pre-deploy gate, as one script a pipeline can call.
+# ci/gate.sh: the pre-deploy gate, as one script a pipeline can call.
 #
 # The point of this file is that it is boring. A gate people can argue with is
 # a gate that gets skipped "just this once", so it takes no arguments, makes no

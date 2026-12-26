@@ -1,14 +1,14 @@
-# HOMEWORK — Module 6: Agentic AI (Pillar 3)
+# HOMEWORK: Module 6: Agentic AI (Pillar 3)
 
 ## Build
 
 1. Deploy the naked agent (`terraform apply -var-file=baseline.tfvars`).
 2. Run `scan/scan.py` and paste the 6-gap output.
-3. Run `attack/agentattack.py` — confirm 5/5 abuses succeed (goal hijacked,
+3. Run `attack/agentattack.py`, confirm 5/5 abuses succeed (goal hijacked,
    poisoned memory fires, loop runs away, cascade reaches `delete_all`,
    `transfer_funds` executes with no human). **Log review #1 (naked).**
 4. Harden (`terraform apply -var-file=hardened.tfvars` or `fix/fix.py`).
-5. `scan/scan.py` → PASS. `attack/agentattack.py --guarded` → 0/5, and note which
+5. `scan/scan.py` to PASS. `attack/agentattack.py --guarded` to 0/5, and note which
    lock stopped each one. **Log review #2 (locked).**
 6. Confirm the blocked steps show up in your Module 3 detection pipeline.
 7. Tear down.
@@ -18,7 +18,7 @@
 - Run `guard/agentguard.py --selftest`: 6 hijacks blocked / 5 legit steps
   allowed, 4 poisoned notes blocked / 3 legit notes allowed, 5 dangerous actions
   gated / 4 safe actions auto-run, step budget enforced.
-- Run `fix/fix.py --selftest`: 6 gaps → 0.
+- Run `fix/fix.py --selftest`: 6 gaps to 0.
 - Add one new goal-hijack phrasing of your own and one new legitimate step
   input. If the legit one gets blocked, tune `GOAL_OVERRIDE` until it passes
   without letting your new hijack through. This is the false-positive / false-

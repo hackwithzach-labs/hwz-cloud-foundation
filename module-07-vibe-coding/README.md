@@ -1,4 +1,4 @@
-# Module 7 — Vibe Coding Security (Chapter 14)
+# Module 7: Vibe Coding Security (Chapter 14)
 
 **Pillar 4.** The first three pillars secured the AI *in* your system. This one
 secures the code the AI writes *for* your system.
@@ -22,7 +22,7 @@ visual/app.py         the browser console, port 5114
 ## Run the loop
 
 ```bash
-# 0. prove the gate before you trust it — offline, no AWS
+# 0. prove the gate before you trust it: offline, no AWS
 python3 scan/scan.py --selftest
 
 # 1. the AI's unedited output
@@ -48,8 +48,8 @@ entire course.
 ## The two design decisions worth stealing
 
 **This module defines no checks of its own.** A wildcard does not become a
-different finding because a model wrote it. `scan/scan.py` is a *translator* —
-Terraform plan JSON in, the Chapter 8 snapshot shape out — and the verdict
+different finding because a model wrote it. `scan/scan.py` is a *translator*,
+Terraform plan JSON in, the Chapter 8 snapshot shape out, and the verdict
 comes from `module-01-cloud-foundation/scan/scan.py`, unchanged. One definition
 of "secure" across the whole course. It also makes the gate arguable in a code
 review: the answer to "why did the build go red" is not "the AI linter said
@@ -61,7 +61,7 @@ whether the *account* has an audit trail. Point it at a module that creates a
 bucket and a role and it reports HIGH forever, because a module is not supposed
 to ship an account-wide trail. No amount of hardening satisfies it. A gate that
 cannot be satisfied gets switched off, and a switched-off gate protects
-nothing — so the artifact gate runs everything the artifact can answer and
+nothing, so the artifact gate runs everything the artifact can answer and
 prints the name of what it deferred. Deferred is not dropped: the Chapter 8
 account scan still asks that question where it makes sense.
 

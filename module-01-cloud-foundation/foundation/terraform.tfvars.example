@@ -14,7 +14,7 @@ environment = "lab"
 region      = "us-east-1"
 
 # --- everything below is the weak setting ---
-ssh_ingress_cidr               = "0.0.0.0/0"   # the whole internet
+https_ingress_cidr             = "0.0.0.0/0"   # the whole internet
 vpc_flow_logs                  = false         # no network visibility
 s3_block_public_access         = false         # bucket can be made public
 s3_default_encryption          = false         # objects stored in the clear

@@ -2,11 +2,14 @@
 # AWS WAF for the inference API edge (Module 4, Pillar 1).
 #
 # The structure firewall that pairs with the guardrail (the meaning firewall).
-# Two rules earn their keep immediately:
-#   1. AWS managed common rule set  -> command injection, XSS, path traversal,
-#      known-bad inputs, bad bots.
-#   2. Rate-based rule              -> volumetric floods die at the edge before
-#      they ever become tokens and cost (partner to the Ch9 cost cap, LLM10).
+# Four rules earn their keep immediately:
+#   1. AWS managed common rule set  -> XSS, local and remote file inclusion,
+#      EC2 metadata SSRF, oversized requests, bad bots.
+#   2. AWS managed SQL database set -> SQL injection. The common rule set does
+#      not cover SQLi, so this group sits right next to it.
+#   3. AWS managed known bad inputs -> exploit payloads and malformed requests.
+#   4. Rate-based rule              -> volumetric floods die at the edge before
+#      they ever become tokens and cost (partner to the Ch9 cost cap, LLM06).
 #
 # Everything is gated on var.waf_enabled so the baseline profile ships nothing
 # and the hardened profile brings the whole ACL up with one flag.
@@ -26,7 +29,7 @@ resource "aws_wafv2_web_acl" "api" {
     allow {}
   }
 
-  # 1. Managed baseline: SQLi, XSS, path traversal, known-bad inputs, bad bots.
+  # 1. Managed baseline: XSS, LFI/RFI, metadata SSRF, size limits, bad bots.
   rule {
     name     = "common-rule-set"
     priority = 1
@@ -49,10 +52,33 @@ resource "aws_wafv2_web_acl" "api" {
     }
   }
 
-  # 2. Known-bad inputs (command injection payloads, malformed requests).
+  # 2. Managed SQL injection rules. Not part of the common rule set.
+  rule {
+    name     = "sqli-rule-set"
+    priority = 2
+
+    override_action {
+      none {}
+    }
+
+    statement {
+      managed_rule_group_statement {
+        vendor_name = "AWS"
+        name        = "AWSManagedRulesSQLiRuleSet"
+      }
+    }
+
+    visibility_config {
+      sampled_requests_enabled   = true
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${var.name_prefix}-sqli"
+    }
+  }
+
+  # 3. Known-bad inputs (command injection payloads, malformed requests).
   rule {
     name     = "known-bad-inputs"
-    priority = 2
+    priority = 3
 
     override_action {
       none {}
@@ -72,10 +98,10 @@ resource "aws_wafv2_web_acl" "api" {
     }
   }
 
-  # 3. Rate-based rule: the flood dies at the edge.
+  # 4. Rate-based rule: the flood dies at the edge.
   rule {
     name     = "rate-limit"
-    priority = 3
+    priority = 4
 
     action {
       block {}

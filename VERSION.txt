@@ -1,5 +1,10 @@
 hwz-course-repo
-version: 2026.08.10a  — LAUNCH
+version: 2026.12.1
+
+The same number is on the title page of both books. When they match, the book
+and the labs were tested together. The change list is at the back of each book.
+
+earlier version: 2026.08.10a, LAUNCH
 
 LAYOUT (this is the release that makes the repo match the books)
 

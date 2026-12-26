@@ -6,7 +6,7 @@ The rule that makes this work: nothing here is a new file you had to remember to
 
 ## 1. Network: close the endpoint and turn the lights on
 
-Flags: `ssh_ingress_cidr`, `vpc_flow_logs`
+Flags: `https_ingress_cidr`, `vpc_flow_logs`
 
 Baseline let the whole internet reach the interface-endpoint security group on 443, and captured no network telemetry at all. Hardened sets the ingress CIDR to the VPC block `10.20.0.0/16` so only traffic already inside the VPC can reach the endpoints, and turns on VPC flow logs into the CloudWatch group the observability module owns.
 

@@ -40,16 +40,16 @@ CHECKS = [
      "mid-loop (goal hijacking, LLM01 amplified across steps)."),
     ("memory-guardrail", "HIGH",
      "Agent memory is written unchecked. A poisoned note persists and fires "
-     "on a later step (indirect injection through memory, LLM01/LLM08)."),
+     "on a later step (indirect injection through memory, LLM01/LLM05)."),
     ("tool-least-priv", "HIGH",
      "Tools share one broad role across the whole chain. Excessive agency "
-     "compounds -- one hijacked step can do everything (LLM06)."),
+     "compounds -- one hijacked step can do everything (LLM03)."),
     ("step-budget", "MEDIUM",
      "No cap on steps or tool calls per run. The loop can run away "
      "(cost/DoS, and more attempts for an attacker)."),
     ("hitl-approval", "HIGH",
      "No human-in-the-loop gate on high-impact/irreversible actions. The "
-     "agent can delete, pay, or send with no review (LLM06 / insecure output)."),
+     "agent can delete, pay, or send with no review (LLM03 / LLM10)."),
     ("run-audit", "MEDIUM",
      "Agent steps and decisions are not audited into the SOC. Autonomous "
      "abuse is invisible after the fact."),

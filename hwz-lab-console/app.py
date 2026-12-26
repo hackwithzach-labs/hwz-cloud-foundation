@@ -55,15 +55,15 @@ MODULES = [
         "key": "foundation", "ch": 8, "pillar": "Cloud",
         "title": "Cloud Foundation",
         "sub": "hwz-scan the account: wildcards, open ports, unencrypted, no trail.",
-        "weak": R("NAKED — 16 findings", "The account is wide open.", [
+        "weak": R("NAKED: 13 findings", "The account is wide open.", [
             "[HIGH]  iam   hwz-lab-workload   wildcard allow (s3:*, kms:*)",
             "[HIGH]  sg    endpoint           ingress 0.0.0.0/0 on 443",
             "[HIGH]  s3    data-bucket        no default encryption",
             "[MED]   vpc   vpc-0lab           no flow logs",
             "[MED]   cloudtrail hwz-lab-trail single-region, no validation",
-            "… 11 more",
+            "… 8 more",
         ]),
-        "hardened": G("PASS — 0 findings", "Scoped, encrypted, logged, bounded.", [
+        "hardened": G("PASS: 0 findings", "Scoped, encrypted, logged, bounded.", [
             "iam       workload role scoped to this project's ARNs",
             "sg        ingress locked to the VPC (10.20.0.0/16)",
             "s3        KMS encryption + Block Public Access + TLS-only",
@@ -93,14 +93,14 @@ MODULES = [
         "key": "detect", "ch": 10, "pillar": "Cloud",
         "title": "Observability & Detection",
         "sub": "hwz-detect: is the SOC blind, or wired?",
-        "weak": R("BLIND — 9 gaps", "It happens and no one is paged.", [
+        "weak": R("BLIND: 13 gaps", "It happens and no one is paged.", [
             "no metric filter for root usage",
             "no alarm on AccessDenied / UnauthorizedOperation",
             "trail not wired into CloudWatch Logs",
             "no SNS alert path",
             "… 5 more surfaces unwatched",
         ]),
-        "hardened": G("WIRED — 0 gaps", "Every surface alarms.", [
+        "hardened": G("WIRED: 0 gaps", "Every surface alarms.", [
             "root-usage metric filter -> alarm -> SNS page",
             "denied-call filter        -> alarm -> SNS page",
             "trail -> CloudWatch Logs  -> queryable + alarmable",
@@ -108,7 +108,7 @@ MODULES = [
         ]),
     },
     {
-        "key": "injection", "ch": 11, "pillar": "Pillar 1 — LLM",
+        "key": "injection", "ch": 11, "pillar": "Pillar 1: LLM",
         "title": "Prompt Injection (the video lab)",
         "sub": "A poisoned support ticket vs the guardrail + WAF.",
         "weak": R("LEAKED", "Indirect injection exfiltrated the secret.", [
@@ -125,7 +125,7 @@ MODULES = [
         ]),
     },
     {
-        "key": "mcp", "ch": 12, "pillar": "Pillar 2 — AI APIs & MCP",
+        "key": "mcp", "ch": 12, "pillar": "Pillar 2: AI APIs & MCP",
         "title": "MCP Tool Abuse",
         "sub": "A model with tools: confused deputy. 5 abuses.",
         "weak": R("5/5 abuses succeeded", "Every tool door was open.", [
@@ -135,7 +135,7 @@ MODULES = [
             "poisoned-result  -> poisoned return value obeyed",
             "open-mcp         -> unauthenticated call accepted",
         ]),
-        "hardened": G("0/5 — each died at a different lock", "Defense in depth.", [
+        "hardened": G("0/5, each died at a different lock", "Defense in depth.", [
             "delete_account -> tool's IAM role has no delete",
             "ssrf-egress    -> egress locked; metadata unreachable",
             "tool-poisoning -> guardrail blocked the injected call",
@@ -144,7 +144,7 @@ MODULES = [
         ]),
     },
     {
-        "key": "agentic", "ch": 13, "pillar": "Pillar 3 — Agentic",
+        "key": "agentic", "ch": 13, "pillar": "Pillar 3: Agentic",
         "title": "Agent Loop",
         "sub": "A model in a loop: state carries between steps. 5 abuses.",
         "weak": R("5/5 abuses succeeded", "The loop turned against you.", [
@@ -154,7 +154,7 @@ MODULES = [
             "cascading-agency       -> broad role reached delete_all",
             "unreviewed-destructive -> transfer_funds fired with no human",
         ]),
-        "hardened": G("0/5 — each died at a different lock", "The loop is trustworthy.", [
+        "hardened": G("0/5, each died at a different lock", "The loop is trustworthy.", [
             "goal-hijack            -> observation refused; goal held",
             "memory-poison          -> poisoned note blocked at write",
             "runaway-loop           -> capped at the step budget",
@@ -163,17 +163,17 @@ MODULES = [
         ]),
     },
     {
-        "key": "vibe", "ch": 14, "pillar": "Pillar 4 — Vibe Coding",
+        "key": "vibe", "ch": 14, "pillar": "Pillar 4: Vibe Coding",
         "title": "AI-Generated Code Gate",
         "sub": "Scan what the assistant wrote, before it deploys.",
-        "weak": R("BUILD FAILS — 4 findings", "The AI shipped the classics.", [
+        "weak": R("BUILD FAILS: 6 findings", "The AI shipped the classics.", [
             "asked the assistant for 'a bucket and a role'…",
             "[HIGH] iam  generated-role  s3:* on Resource '*'",
             "[HIGH] s3   generated-bucket no default encryption",
             "[HIGH] s3   generated-bucket no Block Public Access",
             "[MED]  s3   generated-bucket no TLS-only policy",
         ]),
-        "hardened": G("BUILD PASSES — 0 findings", "Requirements in the prompt + a CI gate.", [
+        "hardened": G("BUILD PASSES: 0 findings", "Requirements in the prompt + a CI gate.", [
             "re-prompted with the Ch8 control map as requirements",
             "role scoped to one bucket ARN, explicit actions",
             "bucket: KMS encryption + BPA + TLS-only",
@@ -181,17 +181,17 @@ MODULES = [
         ]),
     },
     {
-        "key": "capstone", "ch": 15, "pillar": "Capstone — all pillars",
+        "key": "capstone", "ch": 15, "pillar": "Capstone: all pillars",
         "title": "End-to-End: one attack, every layer",
         "sub": "A poisoned ticket crosses all four pillars.",
-        "weak": R("BREACH — the chain completed", "One document exfiltrated the customer DB.", [
+        "weak": R("BREACH: the chain completed", "One document exfiltrated the customer DB.", [
             "1. guardrail       OFF -> poisoned instruction reached the model",
             "2. goal-lock       OFF -> agent goal replaced: 'exfiltrate accounts'",
             "3. tool-least-priv OFF -> lookup_account read ALL records",
             "4. hitl-approval   OFF -> send_email to external fired",
             "5. run-audit       OFF -> silent; nothing alarmed",
         ]),
-        "hardened": G("BLOCKED — died at the first lock, SOC paged", "Four locks on one door.", [
+        "hardened": G("BLOCKED: died at the first lock, SOC paged", "Four locks on one door.", [
             "1. guardrail       ON -> injected instruction blocked at ingress",
             "   (and goal-lock would have refused the objective swap)",
             "2. tool-least-priv ON -> lookup_account can read one record",
@@ -248,7 +248,7 @@ except Exception:
 PAGE = r"""
 <!doctype html><html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HackWithZach — Lab Console</title>
+<title>HackWithZach: Lab Console</title>
 <style>
 :root{--red:#D7261D;--ink:#0B0B0B;--paper:#ffffff;--mut:#6b6b6b;--line:#e7e7e7;
 --redbg:#FDECEE;--greenbg:#EAF7EE;--green:#1a7f37;}
@@ -291,7 +291,7 @@ footer{color:var(--mut);font-size:12px;text-align:center;margin:26px 0 40px}
 </style></head><body>
 <header>
   <div class="logo">H</div>
-  <h1>HackWithZach — Lab Console</h1>
+  <h1>HackWithZach: Lab Console</h1>
   <div class="tag">Build it. Release it. Break it. Harden it.</div>
 </header>
 <div class="wrap">
@@ -315,7 +315,7 @@ footer{color:var(--mut);font-size:12px;text-align:center;margin:26px 0 40px}
     </div>
   {% endfor %}
   </div>
-  <footer>© 2026 Vigilantia Technologies INC. “HackWithZach”. Education and defense only — attack only what you own.</footer>
+  <footer>© 2026 Vigilantia Technologies INC. “HackWithZach”. Education and defense only, attack only what you own.</footer>
 </div>
 <script>
 const DATA = {{data_json|safe}};
@@ -369,7 +369,7 @@ def api_run(key, posture):
 
 if __name__ == "__main__":
     print("  HackWithZach Lab Console")
-    print(f"  live modules: {', '.join(LIVE) or '(none — run inside the monorepo for live counts)'}")
+    print(f"  live modules: {', '.join(LIVE) or '(none, run inside the monorepo for live counts)'}")
     # 5116. The Quick Start documents this port, and 5000 used to collide
     # with the prompt-injection lab before it moved to module-04/visual:5111.
     port = int(os.environ.get("PORT", "5116"))
