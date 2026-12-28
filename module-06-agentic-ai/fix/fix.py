@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
 """
-fix.py  -  hwz-harden for Module 6 (Pillar 3, Agentic AI). The automated
-remediation, the live-account partner to `terraform apply -var-file=hardened.tfvars`.
+fix.py  -  hwz-harden for Module 6 (Pillar 3, Agentic AI). It runs the hardened
+profile for you:
 
-It turns on every loop control: lock the goal, guardrail memory writes, give
-each tool its own least-privilege role, bound the loop with a step budget, put
-a human in front of every irreversible action, and audit every step into the
-Ch10 SOC. In the lab it writes the locked posture the scanner reads; on a real
-account you extend the marked section to wire these into your agent runtime.
-Idempotent.
+    terraform -chdir=foundation apply -var-file=hardened.tfvars
+
+on the stack you already deployed, keeping its project, environment and region.
+Terraform shows the plan and asks before it changes anything (--yes skips the
+question). Run it twice and the second run has nothing to do.
+
+What that changes, in plain words:
+  * In AWS: the one broad role the whole loop shared is deleted, and each agent
+    tool gets its own role that can do one job.
+  * Not in AWS: the goal lock, memory guardrail, step budget, human approval
+    and run audit are lab switches. They run in your agent, not in AWS.
+    agentguard.py is the code you put in your own loop.
+
+If nothing is deployed it changes nothing, says so, and exits 2.
 
     python3 fix/fix.py --project hwz --region us-east-1
     python3 scan/scan.py --project hwz --region us-east-1     # now PASS
@@ -18,36 +26,29 @@ Idempotent.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 
-LOCKED = {
-    "goal_locked": True,
-    "memory_guardrail": True,
-    "tool_least_priv": True,
-    "step_budget": True,
-    "hitl_approval": True,
-    "run_audit": True,
-}
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "scan"))
+import hwzlive as live  # noqa: E402
 
-POSTURE = os.environ.get(
-    "HWZ_AGENT_POSTURE",
-    os.path.join(os.path.dirname(__file__), "..", "scan", "posture.json"))
+FOUNDATION = os.path.normpath(os.path.join(HERE, "..", "foundation"))
+POSTURE = os.environ.get("HWZ_AGENT_POSTURE", os.path.join(HERE, "..", "scan", "posture.json"))
+FLAGS = ("goal_locked", "memory_guardrail", "tool_least_priv", "step_budget",
+         "hitl_approval", "run_audit")
 
 
 def selftest() -> int:
-    """Prove, with no AWS, that the posture this harden writes makes the
-    scanner report zero -- the same contract every other module's fix ships."""
+    """Prove, with no AWS, that hardened.tfvars turns on every control the
+    scanner judges, so applying it leaves the scanner nothing to report."""
     import importlib.util
-    here = os.path.dirname(__file__)
     spec = importlib.util.spec_from_file_location(
-        "hwz_scan_m6", os.path.join(here, "..", "scan", "scan.py"))
+        "hwz_scan_m6", os.path.join(HERE, "..", "scan", "scan.py"))
     scan = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(scan)
-    unlocked = {k: False for k in LOCKED}
-    before = scan.run_checks(unlocked)
-    after = scan.run_checks(dict(LOCKED))
+    before = scan.run_checks(live.flags_in(os.path.join(FOUNDATION, "baseline.tfvars")))
+    after = scan.run_checks(live.flags_in(os.path.join(FOUNDATION, "hardened.tfvars")))
     print(f"selftest: unlocked posture -> {len(before)} gaps (expected > 0)")
     print(f"selftest: locked   posture -> {len(after)} gaps (expected 0)")
     ok = len(before) > 0 and len(after) == 0
@@ -59,29 +60,20 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="hwz-harden: lock the agent loop.")
     ap.add_argument("--project", default="hwz")
     ap.add_argument("--region", default="us-east-1")
+    ap.add_argument("--yes", action="store_true",
+                    help="skip Terraform's own yes or no question")
     ap.add_argument("--selftest", action="store_true",
                     help="Prove the harden closes every scan gap, no AWS.")
     args = ap.parse_args()
     if args.selftest:
         return selftest()
-
-    # ---- On a real account, this is where you would: -----------------------
-    #   * pin the system goal outside model-editable context (goal_locked)
-    #   * run every memory write through agentguard.memory_guardrail
-    #   * give each tool its OWN least-privilege role (from Pillar 2)
-    #   * enforce a per-run step/tool-call budget in the orchestrator
-    #   * route high-impact actions to an approval queue (hitl_approval)
-    #   * emit every step + decision to the Ch10 log group (run_audit)
-    os.makedirs(os.path.dirname(POSTURE), exist_ok=True)
-    before = json.load(open(POSTURE)) if os.path.exists(POSTURE) else {}
-    with open(POSTURE, "w") as f:
-        json.dump(LOCKED, f, indent=2)
-
-    changed = [k for k, v in LOCKED.items() if not before.get(k, False)]
-    print("hardened: enabled " + ", ".join(changed) if changed
-          else "hardened: already fully locked (no-op)")
-    print("Run: python3 scan/scan.py  ->  expect PASS")
-    return 0
+    code = live.apply_hardened(POSTURE, FOUNDATION, FLAGS, args.project, args.region, args.yes)
+    if code == 0:
+        print("In AWS: one scoped role per agent tool in place of the shared broad role. The other")
+        print("five flags changed no AWS service: agentguard.py is the code you put in your own")
+        print("loop.")
+        print("Run: python3 scan/scan.py  to check it")
+    return code
 
 
 if __name__ == "__main__":
