@@ -54,7 +54,8 @@ met is standing at once.
 **The posture file is the contract.** `terraform apply` writes
 `foundation/posture.json`, and both the attack and the visual lab read that
 file rather than the tfvars. The attack therefore reflects what you *deployed*,
-not what you *intended*. If you edit hardened.tfvars and forget to apply, the
+not what you *intended*. Terraform writes it last, so an apply that fails part
+way leaves no new posture to scan. Fix the error and apply again. If you edit hardened.tfvars and forget to apply, the
 attack still reports the old posture, which is the correct and useful
 behaviour.
 
