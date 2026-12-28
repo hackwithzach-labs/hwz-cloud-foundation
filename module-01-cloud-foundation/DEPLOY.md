@@ -150,6 +150,8 @@ python scan\scan.py --project hwz --region us-east-1
 
 Expect PASS, zero findings, exit code 0. Same tool, same account, opposite result. The difference between Part 6 and Part 8 is the entire lesson.
 
+If you see `NOT CHECKED` and `INCOMPLETE` instead, the scan found nothing to judge for some services. That is not a PASS. Deploy the stack from Part 5, or check `--project` and `--region`.
+
 ## Part 9: tear it down
 
 The fix script created one resource that Terraform does not track, a VPC flow log, so remove it first, then destroy everything Terraform made.
