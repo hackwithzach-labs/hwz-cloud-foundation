@@ -19,8 +19,9 @@ is the real work of running a guardrail, and the selftest is where you feel it.
 
 ## `scan/scan.py`: hwz-scan for the agent loop
 
-Same split as every scanner: `collect_live()` reads the posture the Terraform
-emits, `run_checks()` judges it. Six checks map to the six controls. `--selftest`
+Same split as every scanner: `collect_live()` reads the posture (tool roles and
+the audit log group from AWS, the rest from the file Terraform emits),
+`run_checks()` judges it. Six checks map to the six controls. `--selftest`
 proves naked to 6 and locked to 0 with no AWS.
 
 ## `attack/agentattack.py`: the abuse harness (mock-safe)
@@ -44,8 +45,8 @@ the deploy to scan to attack to harden to scan loop honest end to end.
 ## `fix/fix.py`: hwz-harden
 
 Runs the hardened apply on the stack you already have up, and says what it did
-and did not change. It never writes the posture file itself. `--selftest` proves,
-with no AWS, that `hardened.tfvars` takes the scanner to zero.
+and did not change. `--selftest` proves, with no AWS, that `hardened.tfvars`
+turns on every control the scanner judges.
 
 ## Where it plugs in
 

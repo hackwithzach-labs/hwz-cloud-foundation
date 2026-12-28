@@ -9,6 +9,29 @@ at zero cost, so do that first to learn the moves.
 Set up the environment, stand up the MINIMAL API (no security), and send it a
 real request. You secure what you understand, so meet the pipeline first.
 
+The commands below are for a Mac or Linux terminal. On Windows PowerShell use
+these instead, everywhere they appear in this module:
+
+```powershell
+cd module-02-api-security
+python -m venv .venv; .\.venv\Scripts\Activate.ps1
+pip install -r app\requirements.txt
+
+python -m uvicorn app.minimal:app --port 8000      # terminal 1
+
+# terminal 2
+Invoke-RestMethod http://localhost:8000/v1/complete -Method Post -ContentType "application/json" -Body '{"prompt": "hello there how are you", "max_tokens": 20}'
+
+# the profile switch is its own line, then start the API
+$env:HWZ_PROFILE="baseline"
+python -m uvicorn app.main:app --port 8000
+
+$env:HWZ_PROFILE="hardened"
+python -m uvicorn app.main:app --port 8000
+
+python attack\attack.py --url http://127.0.0.1:8000
+```
+
 ```bash
 cd module-02-api-security
 python3 -m venv .venv && source .venv/bin/activate
@@ -54,6 +77,10 @@ python3 attack/attack.py --url http://127.0.0.1:8000
 Expect A1, A2, A3 to SUCCEED and a non-zero exit. A wrong-audience token is
 accepted, a 50k-char body is accepted, and a flood never trips a cap.
 
+If it says INCOMPLETE, no attack was judged: the API is not running, the port is
+wrong, or the always-on breaker has reached its 25 model calls. One run uses up to
+16 of them, so restart the API between runs.
+
 ## 3. Review the logs, WEAK
 
 Look at the API's stderr. The only record is `got a request at <time>`: no
@@ -76,11 +103,12 @@ A1 -> 403, A2 -> 400, A3 -> 429 once the cap trips.
 
 ## 5. Review the logs, HARDENED
 
-The same stderr now emits one JSON line per request. Confirm A4: the ghost
-request is recorded with its token id, cost, and outcome.
+The same stderr now emits one JSON line per request, the refused ones included,
+each with a numeric `status`. Confirm A4: the ghost request is recorded with its
+token id, cost, and outcome.
 
 ```bash
-# a line like: {"audit": true, "token_id": "ghost", ... "outcome": "ok"}
+# a line like: {"audit": true, "token_id": "ghost", ... "status": 200, "outcome": "ok"}
 ```
 
 ## 6. The real thing in AWS (optional, low-cost, teardown when done)

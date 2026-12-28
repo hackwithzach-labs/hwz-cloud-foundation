@@ -6,7 +6,7 @@ The four steps, always in this order:
 
 1. Deploy the insecure stack, and understand why each piece is insecure.
 2. Scan it with `scan/scan.py` to identify the insecure structure.
-3. Fix it with `fix/fix.py` to remediate every finding.
+3. Harden it in Terraform. `fix/fix.py` closes the same findings live, for the incident drill.
 4. Run the exact same scan again and watch every check pass.
 
 Then tear it down.
@@ -15,7 +15,7 @@ Then tear it down.
 
 The deployment is Terraform, in `foundation/`. It applies cleanly on the first try, and it is wide open on purpose. The weaknesses are values, not missing pieces, so you can see and change each one. Here is what is weak and why it matters, module by module.
 
-The S3 data bucket (`modules/s3`) has no default encryption, so objects are stored in the clear and a stolen copy is immediately readable. It has no Block Public Access, so a single careless ACL or policy can expose it to the internet. It accepts plaintext requests, because there is no policy denying non-TLS traffic. And it has no versioning, so an overwrite or delete is permanent. Those four are the classic storage-breach set.
+The S3 data bucket (`modules/s3`) sets none of the four storage controls. It accepts plaintext requests, because there is no policy denying non-TLS traffic. It has no versioning, so an overwrite or delete is permanent. It sets no encryption with your own key and no Block Public Access. Those four are the classic storage-breach set. On a live account you will see the first two as findings and not the last two: since 2023 AWS encrypts every new bucket with its own key and turns Block Public Access on by itself. The selftest fixture still carries all four, because older buckets and other people's buckets can.
 
 The IAM workload role (`modules/iam`) carries a broad allow across S3, KMS, and Secrets Manager. That is the give-it-admin-so-it-stops-erroring pattern, and it is the multiplier that turns one compromised identity into a full-account compromise. There is no explicit deny, so nothing stops that identity from deleting your evidence.
 
@@ -31,7 +31,7 @@ Every one of those maps to an attacker technique you studied. Read `HARDEN.md` f
 
 Why split it this way? Because it means the checks can be tested with no AWS at all. Run `python3 scan/scan.py --selftest` and it runs the checks against a known-insecure and a known-secure fixture and confirms the first fails and the second passes. That is how you trust a scanner: you prove its logic before you point it at anything real. When you run it live, the flow is the same, collect then check then report. Exit code 0 is a PASS and 1 means it found problems. Exit code 2 means INCOMPLETE: nothing wrong in what it read, but some services had nothing to read. A check with no input finds no problems, and that is not proof of anything, so the scanner refuses to call it a PASS.
 
-One check is worth reading closely. CloudTrail keeps its data event setting in one of two formats, basic or advanced event selectors, and a trail only ever uses one. This lab's Terraform writes the basic format. A trail you set up in the AWS console can use the advanced one. `s3_data_events()` reads both. A scanner that knows only one format reports a correct trail as broken, and people stop trusting it.
+One check is worth reading closely. CloudTrail keeps its data event setting in one of two formats, basic or advanced event selectors, and a trail only ever uses one. This lab's Terraform writes the basic format. A trail changed outside Terraform can end up on the advanced one. `s3_data_events()` reads both. A scanner that knows only one format reports a correct trail as broken, and people stop trusting it.
 
 ## Step 3: how the fix script works
 
@@ -51,19 +51,28 @@ Step 4 is not a new tool. It is Step 2 again. You run `python3 scan/scan.py` a s
 
 ## The relationship to Terraform hardening
 
-You will notice `foundation/hardened.tfvars` also exists. That is the infrastructure-as-code way to make the same fixes permanent: flip the flags and re-apply, and the secure state lives in version control. The fix script is the operational way: what an engineer runs against a live account to remediate right now, reading and understanding every call. This program teaches both, because in the real job you do both. You remediate live under pressure, then you codify the fix so it never regresses.
+You will notice `foundation/hardened.tfvars` also exists. That is the infrastructure-as-code way to make the same fixes permanent: flip the flags and re-apply, and the secure state lives in version control. That is the way you change this lab. The fix script is for an incident: what an engineer runs against a live account right now, reading and understanding every call. It leaves AWS ahead of your code, and that gap is drift. The next person who applies the old code undoes the fix without knowing it.
+
+So the incident ends when the code matches AWS again. `tools/drift.py` tells you. `terraform plan` compares everything it built with AWS, so a changed setting or a deleted resource shows up. It never looks for things it did not make, so `tools/drift.py` looks for those. With `--adopt` it writes Terraform import blocks for what it found, so you bring them in through a plan you can read. The flow log the script makes goes to `module.vpc.aws_flow_log.this[0]`, the address the hardened code already uses.
 
 ## Run it
 
 The exact commands are in `RUNBOOK.md`. The short version:
 
 ```bash
-cd foundation && terraform apply -var-file=baseline.tfvars   # 1. deploy insecure
-cd .. && python3 scan/scan.py                                # 2. scan: FAIL
-python3 fix/fix.py --commit --kms-key-arn <foundation key>   # 3. fix
-python3 scan/scan.py                                         # 4. scan: PASS
-cd foundation && terraform destroy -var-file=baseline.tfvars # tear down
+# after step 0 of RUNBOOK.md, in a new terminal
+cd ~/hwz-cloud-foundation/module-01-cloud-foundation && source .venv/bin/activate
+export AWS_PROFILE=hwz-lab
+aws sso login --profile hwz-lab
+cd foundation && terraform init
+terraform apply -var-file=baseline.tfvars                    # 1. deploy insecure
+cd .. && python3 scan/scan.py                                # 2. scan: FAIL, 14 findings
+cd foundation && terraform apply -var-file=hardened.tfvars   # 3. harden, in code
+cd .. && python3 scan/scan.py                                # 4. scan: PASS
+python3 ../tools/drift.py                                    #    drift: IN SYNC
 ```
+
+Step 6 of `RUNBOOK.md` is the incident drill with the fix script. Step 7 tears it all down.
 
 Read the scripts before you run them. They are short, they are commented, and understanding them is the point.
 

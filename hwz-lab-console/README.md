@@ -25,10 +25,14 @@ python app.py
 Drop this folder at the **root of the monorepo** (as a sibling of the
 `module-01-cloud-foundation/` … `module-06-agentic-ai/` directories) and the
 console imports the real scanners at boot and recomputes the finding counts
-**live**, the modules it can reach get a green **LIVE** badge and a `live: N`
-annotation on their verdict. Run it standalone (anywhere else) and it shows the
-same verified results the module `--selftest`s produce. Either way the numbers
-are the truth.
+at start, and the modules it can reach get a green **LIVE** badge and a `live: N`
+annotation on their verdict. Two modules can do this, MCP and the agent loop. The
+other cards replay recorded results.
+
+Every panel says where its result came from. None of them reads your AWS account,
+so a green panel is the lesson, not a verdict on what you deployed. For that, run
+the module's own scanner. If a scanner is in the repo but does not run, its card
+goes grey and says NOT CHECKED.
 
 ## What each card shows
 

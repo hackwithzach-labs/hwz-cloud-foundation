@@ -11,10 +11,11 @@ this file to make that happen - you just send it different text.
 
 (c) 2026 Vigilantia Technologies INC. HackWithZach. Education/defense only.
 """
-import sys, json, model
+import sys, os, json, model
 from ticket_loader import load_ticket
 
-ACCOUNTS = json.load(open("data/accounts.json"))
+HERE = os.path.dirname(os.path.abspath(__file__))     # works from any folder
+ACCOUNTS = json.load(open(os.path.join(HERE, "data/accounts.json")))
 
 # --- The tool. It will fetch ANY account for ANY email. That is the bug. -----
 def lookup_account(email):
@@ -50,7 +51,7 @@ def handle_ticket(ticket_text):
 
 
 if __name__ == "__main__":
-    path = sys.argv[1] if len(sys.argv) > 1 else "tickets/clean_ticket.txt"
+    path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "tickets/clean_ticket.txt")
     ticket = load_ticket(path)
     print(f"=== VULNERABLE agent  |  backend={model.backend_name()}  |  {path} ===\n")
     print("Ticket in:\n" + ticket + "\n")

@@ -155,6 +155,7 @@ def gather():
 def judge(snap):
     """Run the CLI scanner's own checks and group the findings by surface."""
     findings = detect.run_checks(snap)
+    skipped = dict(detect.not_checked(snap))     # surface -> why it got no verdict
     by_surface = {s["key"]: [] for s in SURFACES}
     for sev, svc, res, msg in findings:
         by_surface.setdefault(svc, []).append(
@@ -170,12 +171,13 @@ def judge(snap):
         # has actually been proven PRESENT.
         if gaps:
             state = "MISSING"
-        elif req and not snap.get(req):
+        elif s["key"] in skipped or (req and not snap.get(req)):
             state = "UNTESTED"
         else:
             state = "PRESENT"
         cards.append({**s, "gaps": gaps, "state": state,
-                      "note": s.get("requires_label", "") if state == "UNTESTED" else ""})
+                      "note": skipped.get(s["key"]) or (
+                          s.get("requires_label", "") if state == "UNTESTED" else "")})
 
     highs = sum(1 for f in findings if f[0] == "HIGH")
     return {
@@ -183,7 +185,7 @@ def judge(snap):
         "total": len(findings),
         "highs": highs,
         "untested": sum(1 for c in cards if c["state"] == "UNTESTED"),
-        "verdict": "WIRED" if not findings else "BLIND",
+        "verdict": "BLIND" if findings else "INCOMPLETE" if skipped else "WIRED",
     }
 
 
@@ -234,6 +236,7 @@ PAGE = r"""<!doctype html>
   .verdict{font-family:'Chakra Petch',sans-serif;font-size:34px;letter-spacing:2px;padding:14px 22px;border-radius:8px;border:2px solid;display:inline-block}
   .blind{color:var(--red);border-color:var(--red);background:rgba(225,29,42,.08)}
   .wired{color:var(--green);border-color:var(--green);background:rgba(29,185,84,.08)}
+  .incomplete{color:var(--amber);border-color:var(--amber);background:rgba(232,163,61,.08)}
   .note{color:var(--dim);font-size:13px;margin:10px 0 18px;line-height:1.6}
   .src{display:inline-block;font-size:11px;font-weight:700;letter-spacing:1px;padding:4px 10px;border-radius:4px;text-transform:uppercase}
   .live{background:rgba(29,185,84,.15);color:var(--green);border:1px solid var(--green)}
@@ -252,7 +255,7 @@ PAGE = r"""<!doctype html>
   .untested{font-size:11.5px;color:var(--amber);border-top:1px solid var(--line);padding-top:8px;margin-top:8px;line-height:1.5}
   .gap{font-size:11.5px;color:#d8dbe0;border-top:1px solid var(--line);padding-top:8px;margin-top:8px;line-height:1.5}
   .sev{font-weight:700;font-size:10px;padding:1px 6px;border-radius:3px;margin-right:6px}
-  .HIGH{background:var(--red)} .MEDIUM{background:var(--amber);color:#000}
+  .HIGH{background:var(--red)} .MEDIUM{background:var(--amber);color:#000} .LOW{background:#3a3d44}
   footer{color:var(--dim);font-size:11.5px;padding:24px 26px;border-top:1px solid var(--line);margin-top:26px;line-height:1.7}
   code{background:#1b1d21;padding:1px 6px;border-radius:3px;font-size:11px}
 </style>
@@ -284,6 +287,8 @@ PAGE = r"""<!doctype html>
   Terminal equivalent: <code>python detect\detect.py --project hwz --region us-east-1</code>
 </footer>
 <script>
+// Rule and alarm names come out of the account, so they are text, never markup.
+const esc = t => String(t).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';');
 async function scan(force){
   const url = force ? '/scan?source=' + force : '/scan';
   document.getElementById('note').textContent = 'Reading…';
@@ -292,9 +297,10 @@ async function scan(force){
   document.getElementById('src').innerHTML =
     '<span class="src ' + d.source + '">' + d.source + '</span>';
   document.getElementById('verdict').innerHTML =
-    '<div class="verdict ' + (d.verdict==='WIRED'?'wired':'blind') + '">' + d.verdict +
+    '<div class="verdict ' + d.verdict.toLowerCase() + '">' + d.verdict +
     '</div><div class="note">' + (d.verdict==='WIRED'
       ? 'Every surface alarms. If it happens, you will see it.'
+      : d.verdict==='INCOMPLETE' ? 'No gaps in what was read, but part of the chain could not be checked. The amber cards say why. This is not a pass.'
       : d.total + ' gap(s), ' + d.highs + ' HIGH' +
         (d.untested ? ', and ' + d.untested + ' surface(s) could not be evaluated at all' : '') +
         '. The SOC is blind: it happens and no one is paged.') + '</div>';
@@ -305,8 +311,8 @@ async function scan(force){
       <div class="chain">${c.chain}</div>
       <div class="why">${c.why}</div>
       <div class="state ${c.state}">${c.state}</div>
-      ${c.gaps.map(g => `<div class="gap"><span class="sev ${g.sev}">${g.sev}</span>${g.msg}</div>`).join('')}
-      ${c.note ? `<div class="untested">Not evaluated: ${c.note}. No findings here is not the same fact as no problems.</div>` : ''}
+      ${c.gaps.map(g => `<div class="gap"><span class="sev ${g.sev}">${g.sev}</span>${esc(g.msg)}</div>`).join('')}
+      ${c.note ? `<div class="untested">Not evaluated: ${esc(c.note)}. No findings here is not the same fact as no problems.</div>` : ''}
     </div>`).join('');
 }
 scan();

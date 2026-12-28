@@ -26,9 +26,22 @@ jobs:
       - name: Prove the gate
         run: python3 module-07-vibe-coding/scan/scan.py --selftest
 
+      # Everything in this plan is new, so Terraform never has to ask AWS anything.
+      # These made-up keys say so. Planning changes to a real account needs a real
+      # read-only role instead (aws-actions/configure-aws-credentials with OIDC).
       - name: Plan
         working-directory: module-07-vibe-coding/generated/hardened
         run: |
+          cat > ci_provider.tf <<'EOF'
+          provider "aws" {
+            region                      = "us-east-1"
+            access_key                  = "plan-only"
+            secret_key                  = "plan-only"
+            skip_credentials_validation = true
+            skip_metadata_api_check     = true
+            skip_requesting_account_id  = true
+          }
+          EOF
           terraform init -backend=false
           terraform plan -out plan.out
           terraform show -json plan.out > "$GITHUB_WORKSPACE/plan.json"
@@ -36,4 +49,4 @@ jobs:
       # The line that matters. Non-zero exit fails the job, and a failed job
       # blocks the merge. Put apply in a later job that needs: [gate].
       - name: Gate the plan
-        run: ./module-07-vibe-coding/ci/gate.sh plan.json
+        run: bash module-07-vibe-coding/ci/gate.sh plan.json

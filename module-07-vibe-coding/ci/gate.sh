@@ -3,7 +3,8 @@
 #
 # The point of this file is that it is boring. A gate people can argue with is
 # a gate that gets skipped "just this once", so it takes no arguments, makes no
-# decisions, and either exits 0 or fails the build.
+# decisions, and either exits 0 or fails the build. The scanner exits 1 on a gap
+# and 2 when part of the plan could not be read. Both fail the build.
 set -euo pipefail
 
 MODULE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

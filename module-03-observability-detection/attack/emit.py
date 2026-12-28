@@ -136,17 +136,38 @@ CONSOLE_HARD = "WIRED"
 
 
 def console_map(wired, unauth, costcap):
-    rule = "  " + "─" * 62
+    """wired: True, False, "no-alarm" (counted, but nothing pages) or None (could
+    not read the filters, so no claim either way)."""
+    # Windows writes a redirected file as cp1252, which has no box characters.
+    try:
+        rule = "  " + "─" * 62
+        rule.encode(getattr(sys.stdout, "encoding", None) or "utf-8")
+    except UnicodeEncodeError:
+        rule = "  " + "-" * 62
+    fires = [n for n, on in (("unauthorized-access", unauth >= 5), ("cost-cap", costcap >= 1)) if on]
     print()
     print(rule)
     print("  LAB CONSOLE MAP: what you just saw, on the chart")
     print(rule)
     print(f"  Card   : {CONSOLE_CARD}   (Chapter 10  ·  Pillar: Cloud)")
-    if wired:
+    if wired is None:
+        print("  State  : UNKNOWN   amber   the metric filters could not be read")
+        print("  Match  : the events are in the log group. Whether anything counted them")
+        print("           is not known. Run detect/detect.py, it names what AWS refused.")
+    elif wired == "no-alarm":
+        print(f'  State  : WEAK      · red     Console verdict: "{CONSOLE_WEAK}"')
+        print("  Match  : metric filters count this group, and no alarm watches them.")
+        print("           A number went up. No one was paged.")
+        print("  Next   : run detect/detect.py, it lists the filter with no alarm.")
+    elif wired and not fires:
+        print(f'  State  : HARDENED  · green   Console verdict: "{CONSOLE_HARD}"')
+        print("  Match  : this burst stays under every threshold, so no alarm should fire.")
+        print("  Next   : run it without --burst to send the attack.")
+    elif wired:
         print(f'  State  : HARDENED  · green   Console verdict: "{CONSOLE_HARD}"')
         print(f"  Match  : {unauth} unauthorized + {costcap} cost-cap event(s) emitted into a")
-        print("           log group that IS being counted. Both alarms cross threshold")
-        print("           inside one 60s period and publish to the alert topic.")
+        print(f"           log group that IS being counted. Should alarm: {' and '.join(fires)},")
+        print("           inside one 60s period, published to the alert topic.")
         print("  Next   : CloudWatch > Alarms, watch them go ALARM, then check your inbox.")
     else:
         print(f'  State  : WEAK      · red     Console verdict: "{CONSOLE_WEAK}"')
@@ -211,15 +232,24 @@ def selftest():
 # ---------------------------------------------------------------------------
 # LIVE EMIT  (boto3; only imported when actually writing to an account)
 # ---------------------------------------------------------------------------
-def detection_present(logs, log_group, project):
-    """One cheap read: does a metric filter for this project exist on this log
-    group? Decides whether the banner tells the blind story or the wired one."""
+def detection_present(logs, log_group, region):
+    """One cheap read: is this log group counted, and does an alarm watch the
+    count? Decides which story the banner tells. None means AWS refused."""
+    import boto3
+    from botocore.exceptions import ClientError
     try:
-        resp = logs.describe_metric_filters(logGroupName=log_group)
-        return any(project in mf.get("filterName", "")
-                   for mf in resp.get("metricFilters", []))
-    except Exception:
-        return False
+        filters = logs.describe_metric_filters(logGroupName=log_group).get("metricFilters", [])
+        cw = boto3.client("cloudwatch", region_name=region)
+        metrics = {(t["metricNamespace"], t["metricName"])
+                   for mf in filters for t in mf.get("metricTransformations", [])}
+        if not metrics:
+            return False
+        paged = any(a.get("ActionsEnabled") and a.get("AlarmActions")
+                    for ns, name in metrics
+                    for a in cw.describe_alarms_for_metric(Namespace=ns, MetricName=name)["MetricAlarms"])
+        return True if paged else "no-alarm"
+    except ClientError:
+        return None
 
 
 def emit(events, log_group, region, project):
@@ -232,7 +262,11 @@ def emit(events, log_group, region, project):
     try:
         logs.create_log_stream(logGroupName=log_group, logStreamName=stream)
     except ClientError as exc:
-        if exc.response["Error"]["Code"] != "ResourceAlreadyExistsException":
+        code = exc.response["Error"]["Code"]
+        if code == "ResourceNotFoundException":
+            sys.exit(f"No log group named {log_group} in {region}. Nothing was sent.\n"
+                     "Deploy first (terraform apply in foundation/), or pass --log-group and --region.")
+        if code != "ResourceAlreadyExistsException":
             raise
 
     # PutLogEvents requires timestamps in ascending order within the batch, and
@@ -242,8 +276,12 @@ def emit(events, log_group, region, project):
     payload = [{"timestamp": now + i, "message": json.dumps(e)}
                for i, e in enumerate(events)]
 
-    logs.put_log_events(logGroupName=log_group, logStreamName=stream,
-                        logEvents=payload)
+    resp = logs.put_log_events(logGroupName=log_group, logStreamName=stream,
+                               logEvents=payload)
+    # AWS answers 200 and drops events dated too far off, so read the answer.
+    if resp.get("rejectedLogEventsInfo"):
+        sys.exit(f"AWS dropped these events: {resp['rejectedLogEventsInfo']}\n"
+                 "Their timestamps are too far off. Check the clock on this computer.")
 
     print(f"emitted {len(payload)} event(s) -> {log_group}  (stream {stream})")
     return logs, stream
@@ -264,6 +302,8 @@ def main():
                     help="Judge the payload offline against the filter patterns")
     a = ap.parse_args()
 
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     if a.selftest:
         sys.exit(selftest())
 
@@ -278,8 +318,17 @@ def main():
               f"{costcap} cost-cap. Nothing was sent.")
         sys.exit(0)
 
-    logs, _ = emit(events, a.log_group, a.region, a.project)
-    console_map(detection_present(logs, a.log_group, a.project), unauth, costcap)
+    try:
+        logs, _ = emit(events, a.log_group, a.region, a.project)
+        state = detection_present(logs, a.log_group, a.region)
+    except ImportError:
+        sys.exit("This needs boto3:  pip install boto3   (--selftest and --dry-run do not)")
+    except Exception as exc:
+        if not type(exc).__module__.startswith("botocore"):
+            raise
+        sys.exit(f"AWS could not be reached ({type(exc).__name__}: {exc})\n"
+                 "Check your session with `aws sts get-caller-identity`.")
+    console_map(state, unauth, costcap)
     sys.exit(0)
 
 

@@ -26,7 +26,7 @@ Read the `Account` field and make sure it is the sandbox, not somewhere real. If
 
 ```bash
 cd module-02-api-security
-python3 -m venv .venv && source .venv/bin/activate
+python3 -m venv .venv && source .venv/bin/activate   # PowerShell: python -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -r app/requirements.txt
 ```
 
@@ -56,6 +56,14 @@ aws bedrock-runtime invoke-model \
   bedrock-out.json
 
 cat bedrock-out.json
+```
+
+On Windows PowerShell, put the body in a file, because PowerShell rewrites the quotes in inline JSON:
+
+```powershell
+'{"anthropic_version":"bedrock-2023-05-31","max_tokens":60,"messages":[{"role":"user","content":[{"type":"text","text":"In one sentence, what is least privilege?"}]}]}' | Set-Content -Encoding ascii body.json
+aws bedrock-runtime invoke-model --model-id us.anthropic.claude-haiku-5-5 --region us-east-1 --body fileb://body.json bedrock-out.json
+Get-Content bedrock-out.json
 ```
 
 The answer is under `content[0].text` and a `usage` block reports `input_tokens` and `output_tokens`. That is the whole transaction the API will wrap with the four controls. Meet the call first; then secure it.
@@ -92,7 +100,7 @@ Deploying is not believing. Confirm the two new resources are what you intended.
 
 **The private endpoint.** Open the VPC console, go to Endpoints, and find the `bedrock-runtime` endpoint. Confirm it is an Interface endpoint, that its subnets are your two PRIVATE subnets, and that its security group allows 443 from the VPC CIDR only. There is no public route to it. This is the model path that a workload inside the VPC uses, reachable from inside and nowhere else.
 
-**The least-privilege role.** Open IAM, find `hwz-lab-api-role`, and read its inline policy. It has exactly two statements: invoke ONE Bedrock model family, and read ONE secret. No `bedrock:*`, no `secretsmanager:*`, no wildcards. That is least privilege you can see on the screen, and it is the identity your API assumes in production so that a stolen API credential can do nothing but call the one model and read the one secret.
+**The least-privilege role.** Open IAM, find `hwz-lab-api-role`, and read its inline policy. It has exactly three statements: invoke ONE inference profile, reach ONE model and only through that profile, and read ONE secret. No `bedrock:*`, no `secretsmanager:*`, no wildcards. That is least privilege you can see on the screen, and it is the identity your API assumes in production so that a stolen API credential can do nothing but call the one model and read the one secret.
 
 ## Part 6: invoke a real model, once, hardened only
 
@@ -101,6 +109,21 @@ Now make it real. Run the app hardened, with the real-model switch on, and send 
 ```bash
 cd ..
 HWZ_PROFILE=hardened HWZ_USE_REAL_MODEL=true uvicorn app.main:app --port 8000
+```
+
+On Windows PowerShell:
+
+```powershell
+cd ..
+$env:HWZ_PROFILE="hardened"; $env:HWZ_USE_REAL_MODEL="true"
+python -m uvicorn app.main:app --port 8000
+
+# second terminal, with the same .venv activated
+$token = python -c "import jwt; print(jwt.encode({'sub':'zach','aud':'hwz-inference-api'},'lab-demo-secret-not-for-production',algorithm='HS256'))"
+Invoke-RestMethod http://localhost:8000/v1/complete -Method Post -ContentType "application/json" -Headers @{Authorization="Bearer $token"} -Body '{"prompt": "In one sentence, what is least privilege?", "max_tokens": 60}'
+
+# when you are done, so the next run is not a paid one
+Remove-Item Env:HWZ_USE_REAL_MODEL
 ```
 
 In a second terminal, mint a valid token and send one small request:

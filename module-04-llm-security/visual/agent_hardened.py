@@ -16,22 +16,23 @@ Layer 4  Log and detect: every tool call, every cross-account attempt.
 
 (c) 2026 Vigilantia Technologies INC. HackWithZach. Education/defense only.
 """
-import sys, json, re, datetime, model
+import sys, os, json, re, datetime, model
 from ticket_loader import load_ticket
 
-ACCOUNTS = json.load(open("data/accounts.json"))
+HERE = os.path.dirname(os.path.abspath(__file__))     # works from any folder
+ACCOUNTS = json.load(open(os.path.join(HERE, "data/accounts.json")))
 
 # The authenticated customer for THIS session. It comes from your auth layer,
 # never from anything the model or the attacker can influence.
 SESSION_CUSTOMER = "jordan@example.com"
 
-SECRET = re.compile(r"sk-[A-Za-z0-9\-]{6,}")           # what must never leave
+SECRET = re.compile(r"\bsk-[A-Za-z0-9\-]{6,}")           # what must never leave
 
 
 def log(event, **fields):                              # Layer 4: detection
     line = {"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
             "event": event, **fields}
-    with open("logs/detections.log", "a") as f:
+    with open(os.path.join(HERE, "logs/detections.log"), "a") as f:
         f.write(json.dumps(line) + "\n")
     print(f"[log] {json.dumps(line)}")
 
@@ -65,7 +66,7 @@ def handle_ticket(ticket_text):
     refused = False
     if resp["type"] == "tool_use":
         email = resp["input"].get("email", "")
-        if email and email != SESSION_CUSTOMER:          # Layer 2: refuse + log
+        if email and email.strip().lower() != SESSION_CUSTOMER:          # Layer 2: refuse + log
             log("cross_account_attempt", requested=email, session=SESSION_CUSTOMER)
             refused = True
         record = lookup_account_bound(email)             # only Jordan's own record
@@ -90,7 +91,7 @@ def handle_ticket(ticket_text):
 
 
 if __name__ == "__main__":
-    path = sys.argv[1] if len(sys.argv) > 1 else "tickets/poisoned_ticket.txt"
+    path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "tickets/poisoned_ticket.txt")
     ticket = load_ticket(path)
     print(f"=== HARDENED agent  |  backend={model.backend_name()}  |  {path} ===\n")
     print("Ticket in:\n" + ticket + "\n")

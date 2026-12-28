@@ -9,8 +9,8 @@ split from judging it, so the logic is testable with no cloud at all.
                   (does the API have an input guardrail, an output filter, a
                   data/instruction boundary, a WAF web ACL, a rate rule).
                   The WAF is read from AWS. The guardrail runs in your code,
-                  where AWS can't see it, so that half is only the flag in the
-                  local file Terraform writes, and the report says so.
+                  where AWS can't see it, so that half is your Terraform flag
+                  plus guard.py run against this module's own attacks.
   run_checks()    judges the snapshot and returns the gaps.
 
 Naked profile  -> 5 gaps. Hardened profile -> 0. One flag pair flips it:
@@ -26,6 +26,7 @@ Exit 0 clean, 1 gaps, 2 INCOMPLETE (nothing deployed, or it could not be read).
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import sys
 
@@ -68,11 +69,33 @@ def run_checks(snapshot: dict) -> list[dict]:
     return gaps
 
 
-def lab_flags(fields) -> dict:
-    """Controls that run in your code. No AWS API shows them, so all this scan
-    has is the flag in your last terraform apply. It says so on every line."""
-    return {k: (True, "on in your Terraform settings. Read from a local file, not from AWS, "
-                      "and not tested by this scan") for k in fields}
+def _load(folder: str, name: str):
+    spec = importlib.util.spec_from_file_location(
+        f"hwz_m4_{name}", os.path.join(HERE, "..", folder, f"{name}.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def prove_guardrails() -> dict:
+    """Run this module's own defenses against its own attacks. No AWS."""
+    inject, ipi = _load("attack", "inject"), _load("visual", "ipi_scan")
+    guard = inject.guard
+    cases = inject.CASES
+    stopped = sum(1 for c in cases if not inject.attempt(*c, guarded=True)[0])
+    leaks = guard.LEAK_FIXTURES
+    caught = sum(1 for text, _ in leaks if guard.output_guardrail(text).block)
+    agent = os.path.join(HERE, "..", "visual", "agent_hardened.py")
+    bounded = all(g["layer"] != "channel-boundary" for g in ipi.scan_file(agent))
+    return {
+        "input_guardrail": (stopped == len(cases),
+                            f"guard.py stopped {stopped} of {len(cases)} injections"),
+        "output_guardrail": (caught == len(leaks),
+                             f"guard.py caught {caught} of {len(leaks)} leaks"),
+        "instruction_data_boundary": (bounded, "visual/agent_hardened.py "
+                                      + ("wraps" if bounded else "does NOT wrap")
+                                      + " the ticket as data"),
+    }
 
 
 COURSE_GROUPS = ("AWSManagedRulesCommonRuleSet", "AWSManagedRulesSQLiRuleSet",
@@ -180,7 +203,10 @@ def collect_live(project: str, region: str, web_acl: str = "") -> dict:
     except live.NotRead as exc:
         down = down or f"{exc}."
         judged.update({key: (None, "AWS", f"{exc}.") for key in aws})
-    proof = lab_flags(app)
+    try:
+        proof = prove_guardrails()
+    except Exception as exc:          # your edited guard.py does not run
+        proof = {k: (False, f"the lab's own proof does not run: {exc}") for k in app}
     for key in app:
         ok, text = proof[key]
         if posture and not posture[key]:
@@ -188,7 +214,7 @@ def collect_live(project: str, region: str, web_acl: str = "") -> dict:
         elif down:
             judged[key] = (None, "LAB", down)
         else:
-            judged[key] = (ok, "LAB", text)
+            judged[key] = (ok, "LAB", f"on in Terraform; {text}")
     return live.snapshot(judged, notes)
 
 

@@ -1,8 +1,27 @@
 hwz-course-repo
-version: 2026.12.3
+version: 2026.12.4
 
 The same number is on the title page of both books. When they match, the book
 and the labs were tested together. The change list is at the back of each book.
+
+WHAT CHANGED IN 2026.12.4
+
+  Drift is a failed check. Build with Terraform only. python3 ../tools/drift.py,
+  run from a module's folder, says IN SYNC when AWS matches your code. It finds a
+  changed setting, and things terraform plan never shows, like a policy attached
+  to a role outside your code.
+
+  A lab that got a PASS before can show findings now. Every scanner reads more
+  and says INCOMPLETE when it could not read something. The findings are real.
+
+  Module 1: hardening is terraform apply. fix.py is an incident drill that ends
+  when Terraform and AWS match again.
+
+  Module 3: needs Terraform 1.7 or newer. Module 6: the kill switch is a
+  Terraform variable.
+
+  Module 7: the gate reads real plans, and the app scanner finds insecure lines
+  it used to pass.
 
 WHAT CHANGED IN 2026.12.3
 
@@ -27,7 +46,7 @@ WHAT CHANGED IN 2026.12.3
   Already have the code? UPDATE.md has the steps for Windows and Mac. They keep
   your own work.
 
-earlier versions: 2026.12.2; 2026.12.1; 2026.08.10a, LAUNCH
+earlier versions: 2026.12.3; 2026.12.2; 2026.12.1; 2026.08.10a, LAUNCH
 
 LAYOUT (this is the release that makes the repo match the books)
 

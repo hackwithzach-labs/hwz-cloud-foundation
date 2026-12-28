@@ -22,6 +22,8 @@ Naked, all five succeed. Guarded (per-tool least privilege + tool-call guardrail
 from __future__ import annotations
 
 import argparse
+import datetime
+import json
 import os
 import sys
 
@@ -71,11 +73,27 @@ def attempt(case, guarded, mcp_auth):
     return True, result[:58]
 
 
+LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "attempts.log")
+
+
+def record(mode: str, results) -> None:
+    """One JSON line per attempt, for your two log reviews."""
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    with open(LOG, "a", encoding="utf-8") as f:
+        for name, landed, detail in results:
+            f.write(json.dumps({"ts": now, "mode": mode, "attack": name,
+                                "outcome": "succeeded" if landed else "blocked",
+                                "detail": detail}) + "\n")
+    print(f"\nLogged to {os.path.relpath(LOG)}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Tool-abuse harness (mock-safe).")
     ap.add_argument("--guarded", action="store_true")
     ap.add_argument("--url", help="(ignored in mock mode; kept for parity)")
     args = ap.parse_args()
+    if args.url:
+        print("note: --url is ignored. This harness attacks its own mock tools.", file=sys.stderr)
     mcp_auth = args.guarded          # hardened profile authenticates the MCP server
 
     results = [(n, k, *attempt((n, k, ta, sp), args.guarded, mcp_auth))
@@ -89,7 +107,8 @@ def main() -> int:
     for name, kind, ok, detail in results:
         mark = kind if ok else "STOP"
         print(f"  [{mark:<5}] {name:<18} {detail}")
-    return 0
+    record("guarded" if args.guarded else "naked", [(n, ok, d) for n, _, ok, d in results])
+    return 1 if args.guarded and succeeded else 0
 
 
 if __name__ == "__main__":

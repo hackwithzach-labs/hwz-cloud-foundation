@@ -3,9 +3,16 @@
 The browser layer on top of this chapter's CLI lab.
 
 ```bash
+cd ~/hwz-cloud-foundation/module-01-cloud-foundation
+source .venv/bin/activate          # Windows: .venv\Scripts\Activate.ps1
+export AWS_PROFILE=hwz-lab          # Windows: $env:AWS_PROFILE="hwz-lab"
+aws sso login --profile hwz-lab
+cd visual
 pip install -r requirements.txt
 python app.py            # http://localhost:5108
 ```
+
+The Python environment and the login profile come from `DEPLOY.md`, Parts 3 and 4.
 
 Port is `5100 + chapter`, so no visual lab in the course collides with another.
 
@@ -38,6 +45,6 @@ Wherever you deployed. A green **LIVE** badge means it read your real stack, so
 **FIXTURE** badge means it fell back to the bundled sample, with the reason on
 screen, so a simulation can never pass as your account.
 
-Terminal equivalent: `python scan/scan.py --project hwz --region us-east-1`
+Terminal equivalent, from the module folder: `python scan/scan.py --project hwz --region us-east-1`
 
 © 2026 Vigilantia Technologies INC. ™ HackWithZach.

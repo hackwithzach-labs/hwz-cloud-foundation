@@ -74,7 +74,7 @@ It is version controlled. The infrastructure lives in git, so every change is a 
 
 It can be reviewed before it is real. Code goes through a pull request so a second person catches the mistake before it reaches AWS. A console change is live the instant you click it.
 
-It has no drift. Manual tweaks pull an environment away from any documented state, and nobody remembers them. With code, the code is the truth and drift is detectable: `terraform plan` shows what changed by hand. It is the same reason the scanner in this program works. You can scan code and state. You cannot scan someone's memory of what they clicked.
+It has no drift. Manual tweaks pull an environment away from any documented state, and nobody remembers them. With code, the code is the truth and drift is detectable: `terraform plan` compares everything it built with AWS, so a changed setting or a deleted resource shows up. It never looks for things it did not make, so the scanner in this program and `tools/drift.py` look for those. It is the same reason the scanner in this program works. You can scan code and state. You cannot scan someone's memory of what they clicked.
 
 It tears down clean. One command removes everything. Clicking to delete always misses something, an orphaned interface, a security group, a log group, that keeps costing money and stays as attack surface.
 
@@ -86,4 +86,39 @@ The honest nuance: the console is fine for reading. Investigating an incident, w
 
 ## Why it is modular
 
-The foundation is not one giant template that every pillar inherits whole. If it were, Pillar 1 would drag in a CloudTrail bucket it never uses and Pillar 3 would duplicate a VPC that already exi
+The foundation is not one giant template that every pillar inherits whole. If it were, Pillar 1 would drag in a CloudTrail bucket it never uses and Pillar 3 would duplicate a VPC that already exists, and you would end up with sprawl, redundant resources, and tangled dependencies. That is the trap of a single golden template.
+
+Instead the foundation is seven independent modules with clean inputs and outputs. Each pillar ships its own root configuration that calls only the modules it needs and reads the outputs it cares about. Pillar 2 pulls the VPC and the KMS key. Pillar 4 might pull only S3 and the log group. Same foundation, composed differently per pillar. That is horizontal, five small stacks that share a base, not one vertical monolith. It is how real teams keep a cloud estate sane, and it is why the network, the key, and the logging you build once here will carry you through all four pillars without a rebuild.
+
+## The module map
+
+| Module | Why it exists | Which pillar leans on it hardest |
+|---|---|---|
+| `vpc` | Somewhere private for models and agents to run | Pillar 2 (Bedrock endpoint in the private subnets) |
+| `kms` | One key to encrypt data, secrets, memory, and logs | All four |
+| `iam` | An identity your apps assume, scoped or not | All four |
+| `s3` | Where data, artifacts, and logs land | Pillars 1, 2, 4 |
+| `secrets` | Credentials out of code and into a vault | Pillars 2, 3 |
+| `cloudtrail` | The record of what happened, tamper-evident | All four, and every incident you will ever work |
+| `observability` | The log groups your apps and network write to | All four |
+
+Open the `foundation/` folder, read `README.md`, and you will see these seven modules and the single root that wires them together in `main.tf`. Read `main.tf` first. It is the picture at the top of this page, written as code.
+
+## Do this now
+
+1. Read `foundation/README.md`.
+2. Read `foundation/main.tf`. Match each `module` block to the diagram above.
+3. Run the weak stack. Confirm it applies clean.
+4. Break it. Find every hole and write down what each one lets an attacker do.
+5. Read `HARDEN.md`, flip to `hardened.tfvars`, read the plan, apply, and confirm the holes are closed.
+6. Tear it down.
+
+Your homework for the week is in `HOMEWORK.md`. Bring your questions and your plan output to the call.
+
+---
+
+By Zach Marcy. Cybersecurity Architect and Mentor. 20+ years in IT, 6 in cybersecurity. I design and secure cloud environments that deploy and secure APIs and AI.
+
+Cybersecurity Education That Gets You Hired, Promoted and Paid.
+
+© 2026 Vigilantia Technologies INC. All rights reserved. "HackWithZach" and the HackWithZach logo are trademarks of Vigilantia Technologies INC.

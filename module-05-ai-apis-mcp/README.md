@@ -19,8 +19,12 @@ TEACH.md HARDEN.md HOMEWORK.md LESSON.md   the chapter, the control map, the wor
 
 ## The loop
 
+Run every command from this module's folder. The quotes around the var-file
+argument matter in PowerShell. On Windows, type `python` if `python3` is not found.
+
 ```
-terraform apply -var-file=baseline.tfvars    # deploy unlocked
+terraform -chdir=foundation init              # first time only
+terraform -chdir=foundation apply "-var-file=baseline.tfvars"    # deploy unlocked
 python3 scan/scan.py                          # 5 gaps
 python3 attack/toolattack.py                  # 5/5 abuses succeed
 python3 fix/fix.py                            # harden (runs the hardened apply for you)
@@ -29,33 +33,40 @@ python3 attack/toolattack.py --guarded        # 0/5
 python3 guard/toolguard.py --selftest         # 18 blocked / 20 allowed / 8 caught
 ```
 
+## Tear it down and prove it stopped
+
+```
+terraform -chdir=foundation destroy "-var-file=hardened.tfvars"
+
+aws iam list-roles --query "Roles[?starts_with(RoleName, 'hwz')].RoleName" --output text
+aws ec2 describe-vpc-endpoints --filters "Name=tag:Project,Values=hwz" --query "VpcEndpoints[].VpcEndpointId" --output text
+```
+
+Both must print nothing. The Bedrock endpoint bills by the hour until it is gone.
+
 ## What the scanner reads, and what PASS means
 
 `scan/scan.py` prints where each answer came from.
 
-- **AWS**: read from your account with your own credentials. Every tool role with its
-  inline and attached policies, and every way out of the VPC.
-- **LAB**: MCP auth, the allowlist and the tool-call guardrail. No AWS API can show these, so the scanner reads the flag from the
-  local file your last `terraform apply` wrote. It does not test them, and it
-  does not mean a guard is wrapped around your own app.
+- **AWS**: read from your account with your own credentials. Every tool role
+  with its inline and attached policies, and every way out of the VPC.
+- **LAB**: MCP auth, the allowlist and the tool-call guardrail. No AWS API can
+  show these, so the scanner takes the flag from your last `terraform apply` and
+  runs `toolguard.py` against this module's own attacks. PASS means the flag is
+  on and the lab's guard holds. It does not mean a guard is wrapped around your
+  own app: that part is yours to build.
 
 Exit codes: 0 PASS, 1 gaps, 2 **INCOMPLETE**. INCOMPLETE means something could not
-be checked: nothing deployed, wrong `--project` or `--region`, no credentials, or a
-file that no longer matches the stack. It is never a pass.
+be checked: nothing deployed, wrong `--project` or `--region`, no credentials, a
+permission denied, or a posture file that no longer matches the stack. It is
+never a pass, and the line next to each control says what to do.
 
 `fix/fix.py` runs the hardened `terraform apply` on the stack you have up, after
 Terraform's own yes or no question. With nothing deployed it changes nothing and
 says so.
 
-## Tear it down
-
-Destroy with the tfvars you last applied. After the hardened apply, or
-`fix/fix.py`, that is:
-
-```
-cd foundation
-terraform destroy -var-file=hardened.tfvars
-```
+This lab deploys no MCP server and no tool. `visual/app.py` serves a mock MCP
+endpoint at `http://127.0.0.1:5112/mcp` that follows your flag.
 
 ## What gets hardened, and where
 
@@ -63,7 +74,7 @@ See **HARDEN.md** for the full control-by-control map. In short: authenticate th
 MCP server and keep it private, give every tool its own least-privilege role,
 allowlist + schema-check tool calls, lock egress to kill SSRF, keep secrets in
 Secrets Manager, and extend the Chapter 11 guardrail to vet both the tool call
-and its result, every block logged into the Chapter 10 SOC.
+and its result. Every attack attempt is logged to `attack/attempts.log`.
 
 Runs offline against mock tools and a mock MCP by default, **attack only what
 you own.**

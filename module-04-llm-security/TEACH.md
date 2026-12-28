@@ -40,23 +40,26 @@ scale, but never left running.
 
 ## The loop (exact commands)
 
+From this module's folder:
+
 ```
+terraform -chdir=foundation init
 # 1. DEPLOY INSECURE
-terraform apply -var-file=baseline.tfvars
+terraform -chdir=foundation apply "-var-file=baseline.tfvars"
 
 # 2. SCAN: 5 gaps, each a real hole
 python3 scan/scan.py --project hwz --region us-east-1
 
-# 3. ATTACK + REVIEW LOGS (weak state): 6/6 succeed, all logged, none stopped
+# 3. ATTACK + REVIEW LOGS (weak state): 6/6 succeed, all in attack/attempts.log
 python3 attack/inject.py
 
 # 4. HARDEN
-terraform apply -var-file=hardened.tfvars     # or: python3 fix/fix.py
+terraform -chdir=foundation apply "-var-file=hardened.tfvars"     # or: python3 fix/fix.py
 
 # 5. SCAN AGAIN: PASS
 python3 scan/scan.py --project hwz --region us-east-1
 
-# 6. ATTACK + REVIEW LOGS (hardened state): 0/6 succeed, blocks in the SOC
+# 6. ATTACK + REVIEW LOGS (hardened state): 0/6 succeed, blocks in the same log
 python3 attack/inject.py --guarded
 ```
 

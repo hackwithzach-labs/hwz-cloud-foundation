@@ -150,8 +150,11 @@ resource "aws_cloudwatch_metric_alarm" "cost_cap_breach" {
 # CloudTrail management events reach the default event bus automatically, so
 # these need no CloudWatch Logs delivery. Each rule targets the alert topic.
 # --------------------------------------------------------------------------
+# state is written out on every rule. Leave it out and Terraform never compares it,
+# so a rule somebody switched off stays off and terraform plan says "No changes".
 resource "aws_cloudwatch_event_rule" "cloudtrail_tamper" {
   count       = local.on
+  state       = "ENABLED"
   name        = "${var.name_prefix}-cloudtrail-tamper"
   description = "Someone stopping, deleting, or altering the audit trail."
   event_pattern = jsonencode({
@@ -167,6 +170,7 @@ resource "aws_cloudwatch_event_rule" "cloudtrail_tamper" {
 
 resource "aws_cloudwatch_event_rule" "sg_open_to_world" {
   count       = local.on
+  state       = "ENABLED"
   name        = "${var.name_prefix}-sg-open-to-world"
   description = "A security group ingress rule being authorized. Inspect for 0.0.0.0/0."
   event_pattern = jsonencode({
@@ -182,10 +186,12 @@ resource "aws_cloudwatch_event_rule" "sg_open_to_world" {
 
 resource "aws_cloudwatch_event_rule" "root_account_use" {
   count       = local.on
+  state       = "ENABLED"
   name        = "${var.name_prefix}-root-account-use"
   description = "Any API call made by the root account. Root should never be used."
   event_pattern = jsonencode({
-    "detail-type" = ["AWS API Call via CloudTrail", "AWS Console Sign In via CloudTrail"]
+    # AWS's own pages spell the sign-in type two ways, so match both.
+    "detail-type" = ["AWS API Call via CloudTrail", "AWS Console Sign In via CloudTrail", "AWS Console Signin via CloudTrail"]
     detail = {
       userIdentity = { type = ["Root"] }
     }
@@ -224,6 +230,7 @@ resource "aws_guardduty_detector" "this" {
 # Route GuardDuty findings to the same alert path via EventBridge.
 resource "aws_cloudwatch_event_rule" "guardduty_finding" {
   count       = local.on
+  state       = "ENABLED"
   name        = "${var.name_prefix}-guardduty-finding"
   description = "Any GuardDuty finding."
   event_pattern = jsonencode({

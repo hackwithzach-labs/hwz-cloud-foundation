@@ -11,7 +11,7 @@ Port is `5100 + chapter`, so no visual lab in the course collides with another.
 
 ## The rule this lab obeys
 
-It contains no checks and does not talk to AWS itself. It imports this module's
+It contains no checks of its own. It imports this module's
 own scanner and renders what it returns:
 
 ```python

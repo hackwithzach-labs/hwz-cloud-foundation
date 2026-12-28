@@ -17,9 +17,10 @@ Run:
     open http://localhost:5116
 
 Where it can reach the sibling module code (run it from inside the monorepo,
-next to module-01 .. module-06), the console recomputes the counts LIVE from the
-real scanners and marks them "live". Standalone, it shows the same verified
-results the module --selftests produce. Either way the story is the truth.
+next to module-01 .. module-06), the console recomputes two cards LIVE from the
+real scanners, on the samples those modules ship, and marks them "live". The
+other cards replay recorded results. No card reads your AWS account, and every
+card says so. A green panel here is the lesson, not a verdict on what you built.
 
 (c) 2026 Vigilantia Technologies INC. "HackWithZach". Education/defense only.
 """
@@ -209,37 +210,39 @@ MODMAP = {m["key"]: m for m in MODULES}
 # Silent, optional; the verified data above is the fallback and the source of
 # truth for the visual either way.
 # ---------------------------------------------------------------------------
+LIVE_ERRORS = {}        # key -> why a scanner that is in the repo gave no count
+
+
 def _load(path, name):
+    if not os.path.exists(path):
+        return None
     try:
         spec = importlib.util.spec_from_file_location(name, path)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         return mod
-    except Exception:
-        return None
+    except (Exception, SystemExit) as exc:
+        return exc
 
 
 def live_counts():
     """Return {key: {'weak': n, 'hardened': n}} for modules we can import."""
     out = {}
-    # module-05 MCP scanner
-    m5 = _load(os.path.join(ROOT, "module-05-ai-apis-mcp", "scan", "scan.py"), "m5scan")
-    if m5 and hasattr(m5, "run_checks") and hasattr(m5, "UNLOCKED"):
-        out["mcp"] = {"weak": len(m5.run_checks(m5.UNLOCKED)),
-                      "hardened": len(m5.run_checks(m5.LOCKED))}
-    # module-06 agentic scanner + attack
-    m6 = _load(os.path.join(ROOT, "module-06-agentic-ai", "scan", "scan.py"), "m6scan")
-    if m6 and hasattr(m6, "run_checks") and hasattr(m6, "UNLOCKED"):
-        out["agentic"] = {"weak": len(m6.run_checks(m6.UNLOCKED)),
-                          "hardened": len(m6.run_checks(m6.LOCKED))}
+    for key, folder in (("mcp", "module-05-ai-apis-mcp"), ("agentic", "module-06-agentic-ai")):
+        m = _load(os.path.join(ROOT, folder, "scan", "scan.py"), key + "scan")
+        if m is None:
+            continue                    # standalone, the scanner is not here
+        try:
+            if isinstance(m, BaseException):
+                raise m
+            out[key] = {"weak": len(m.run_checks(m.UNLOCKED)),
+                        "hardened": len(m.run_checks(m.LOCKED))}
+        except (Exception, SystemExit) as exc:
+            LIVE_ERRORS[key] = f"{type(exc).__name__}: {exc}"
     return out
 
 
-LIVE = {}
-try:
-    LIVE = live_counts()
-except Exception:
-    LIVE = {}
+LIVE = live_counts()
 
 
 # ---------------------------------------------------------------------------
@@ -279,6 +282,8 @@ cursor:pointer;color:var(--mut)}
 .panel{margin:12px 16px 16px;border-radius:9px;padding:12px 13px;font-size:12.5px}
 .panel.red{background:var(--redbg);border:1px solid #f3c9cd}
 .panel.green{background:var(--greenbg);border:1px solid #bfe6ca}
+.panel.grey{background:#f1f1f1;border:1px solid #d5d5d5}
+.panel .src{margin-top:9px;color:var(--mut);font-size:11.5px}
 .panel .verdict{font-weight:800;font-size:13.5px;margin-bottom:2px}
 .panel.red .verdict{color:var(--red)}
 .panel.green .verdict{color:var(--green)}
@@ -298,7 +303,8 @@ footer{color:var(--mut);font-size:12px;text-align:center;margin:26px 0 40px}
   <p class="intro">One dashboard for every chapter's lab. The CLI deployment comes from the Git repo;
   this is where each chapter <b>bundles</b> it. Flip a module between
   <b style="color:var(--red)">WEAK</b> and <b style="color:var(--green)">HARDENED</b> and watch the same
-  attack succeed on the naked build and die on the hardened one. {{live_note|safe}}</p>
+  attack succeed on the naked build and die on the hardened one. <b>No card reads your AWS account.</b>
+  To check what you deployed, run that module's own scanner. {{live_note|safe}}</p>
   <div class="grid">
   {% for m in modules %}
     <div class="card" data-key="{{m.key}}">
@@ -325,7 +331,8 @@ function flip(key, posture){
   p.className = 'panel ' + m.tone;
   p.innerHTML = '<div class="verdict">'+m.verdict+'</div>'
     + '<div class="head">'+m.headline+'</div>'
-    + '<pre>'+m.lines.map(x=>escapeHtml(x)).join('\n')+'</pre>';
+    + '<pre>'+m.lines.map(x=>escapeHtml(x)).join('\n')+'</pre>'
+    + '<div class="src">'+escapeHtml(m.source)+'</div>';
   const card = document.querySelector('.card[data-key="'+key+'"]');
   card.querySelector('.wbtn').className = 'wbtn' + (posture==='weak'?' on-weak':'');
   card.querySelector('.hbtn').className = 'hbtn' + (posture==='hardened'?' on-hard':'');
@@ -342,9 +349,26 @@ def _apply_live(module):
     weak/hardened verdicts with the freshly measured numbers."""
     mm = json.loads(json.dumps(module))  # deep copy
     lc = LIVE.get(module["key"])
+    for side in ("weak", "hardened"):
+        mm[side]["source"] = "Recorded from the course's own sample. Not your AWS account."
+    if module["key"] in LIVE_ERRORS:
+        for side in ("weak", "hardened"):
+            mm[side].update(
+                tone="grey", verdict="NOT CHECKED",
+                headline="This module's scanner is here but did not run, so there is no result.",
+                lines=[LIVE_ERRORS[module["key"]]], source="No result to show.")
     if lc:
-        mm["weak"]["verdict"] += f"  ·  live: {lc['weak']}"
-        mm["hardened"]["verdict"] += f"  ·  live: {lc['hardened']}"
+        for side in ("weak", "hardened"):
+            mm[side]["verdict"] += f"  ·  live: {lc[side]}"
+            mm[side]["source"] = ("Counted when the console started, by this module's scanner on its "
+                                  "own sample. Not your AWS account.")
+        # Green and red follow the count, not the story written above.
+        if lc["hardened"]:
+            mm["hardened"].update(tone="red", headline="The scanner still finds gaps in the "
+                                  "hardened sample, so this is not a pass.")
+        if not lc["weak"]:
+            mm["weak"].update(tone="grey", headline="The scanner found nothing in the weak "
+                              "sample, so its verdicts prove nothing.")
     return mm
 
 
@@ -353,7 +377,7 @@ def index():
     mods = [_apply_live(m) for m in MODULES]
     data = {m["key"]: {"weak": m["weak"], "hardened": m["hardened"]} for m in mods}
     live_note = ("Modules marked <span style='color:#1a7f37;font-weight:700'>LIVE</span> "
-                 "recomputed just now from the real scanners.") if LIVE else \
+                 "were counted by the real scanners when this console started.") if LIVE else \
                 ("Run this from inside the monorepo to recompute counts live from the scanners.")
     return render_template_string(PAGE, modules=mods, data_json=json.dumps(data),
                                   live=LIVE, live_note=live_note)

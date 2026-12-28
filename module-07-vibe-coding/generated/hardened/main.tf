@@ -1,13 +1,23 @@
 ###############################################################################
 # generated/hardened/main.tf
 #
-# AI OUTPUT, UNEDITED, from the second prompt in ../prompts/02-hardened-prompt.txt.
+# AI OUTPUT from the second prompt in ../prompts/02-hardened-prompt.txt, with one
+# edit by hand: the policies use the bucket's ARN written from its name. Taken from
+# aws_s3_bucket.data.arn, that ARN does not exist until apply, so the plan leaves
+# the whole policy out and a pre-deploy gate has nothing to read. The prompt now
+# asks for it.
 #
 # Same assistant, same task, same amount of your time. The only difference is
 # that the ask carried the Chapter 8 control map. Run the identical gate:
 #   python3 ../../scan/scan.py --snapshot ../../scan/fixtures/ai-generated-hardened.json
 #   -> PASS. No findings.
+# Its real plan passes too: terraform plan, terraform show -json, then --plan.
 ###############################################################################
+
+locals {
+  bucket_name = "generated-bucket"
+  bucket_arn  = "arn:aws:s3:::${local.bucket_name}"
+}
 
 resource "aws_kms_key" "data" {
   description         = "generated-bucket data key"
@@ -15,7 +25,7 @@ resource "aws_kms_key" "data" {
 }
 
 resource "aws_s3_bucket" "data" {
-  bucket = "generated-bucket"
+  bucket = local.bucket_name
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "data" {
@@ -58,8 +68,8 @@ resource "aws_s3_bucket_policy" "data" {
       Principal = "*"
       Action    = "s3:*"
       Resource = [
-        aws_s3_bucket.data.arn,
-        "${aws_s3_bucket.data.arn}/*",
+        local.bucket_arn,
+        "${local.bucket_arn}/*",
       ]
       Condition = { Bool = { "aws:SecureTransport" = "false" } }
     }]
@@ -91,8 +101,8 @@ resource "aws_iam_role_policy" "app" {
         Effect = "Allow"
         Action = ["s3:GetObject", "s3:PutObject"]
         Resource = [
-          aws_s3_bucket.data.arn,
-          "${aws_s3_bucket.data.arn}/*",
+          local.bucket_arn,
+          "${local.bucket_arn}/*",
         ]
       },
       {

@@ -139,14 +139,19 @@ class VisualLab:
         for c in self.cards:
             gaps = unplaced.pop(c["key"], [])
             req = c.get("requires")
+            # A scanner may list the reads AWS refused: [(snapshot key, what), ...].
+            refused = [what for key, what in snap.get("unread") or []
+                       if key in (c["key"], req, c.get("reads"))]
+            note = ""
             if gaps:
                 state = "MISSING"
+            elif refused:
+                state, note = "UNTESTED", "AWS refused " + "; ".join(refused[:3])
             elif req and not snap.get(req):
-                state = "UNTESTED"
+                state, note = "UNTESTED", c.get("requires_label", "")
             else:
                 state = "PRESENT"
-            out.append({**c, "gaps": gaps, "state": state,
-                        "note": c.get("requires_label", "") if state == "UNTESTED" else ""})
+            out.append({**c, "gaps": gaps, "state": state, "note": note})
 
         # A finding whose group matches no card would vanish silently. Surface
         # it instead: a dashboard that quietly drops a finding is the same
@@ -156,10 +161,13 @@ class VisualLab:
                         "why": "Reported by the scanner with no card defined for it.",
                         "gaps": gaps, "note": ""})
 
+        # Green needs both facts: nothing found, and everything read.
+        untested = sum(1 for c in out if c["state"] == "UNTESTED")
         return {"cards": out, "total": len(raw),
                 "highs": sum(1 for f in raw if f["sev"] == "HIGH"),
-                "untested": sum(1 for c in out if c["state"] == "UNTESTED"),
-                "verdict": self.hard_word if not raw else self.weak_word}
+                "untested": untested,
+                "verdict": self.weak_word if raw else
+                           "INCOMPLETE" if untested or snap.get("unread") else self.hard_word}
 
     # -- app -------------------------------------------------------------
     def flask_app(self):
@@ -281,6 +289,8 @@ PAGE_TMPL = r"""<!doctype html>
   Terminal equivalent: <code>__CLI__</code>
 </footer>
 <script>
+// Names and messages can come from your account. Show them as text, never as HTML.
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 async function scan(force){
   document.getElementById('note').textContent = 'Reading…';
   const r = await fetch(force ? '/scan?source=' + force : '/scan');
@@ -289,7 +299,7 @@ async function scan(force){
   const ok = d.verdict === d.hard;
   document.getElementById('src').innerHTML = '<span class="src ' + d.source + '">' + d.source + '</span>';
   document.getElementById('verdict').innerHTML =
-    '<div class="verdict ' + (ok?'good':'bad') + '">' + d.verdict + '</div>' +
+    '<div class="verdict ' + (ok?'good':'bad') + '">' + esc(d.verdict) + '</div>' +
     '<div class="note">' + (ok ? d.hard_line
       : d.total + ' gap(s), ' + d.highs + ' HIGH' +
         (d.untested ? ', and ' + d.untested + ' check(s) could not be evaluated at all' : '') +
@@ -297,12 +307,12 @@ async function scan(force){
   document.getElementById('note').textContent = d.note;
   document.getElementById('grid').innerHTML = d.cards.map(c => `
     <div class="card ${c.state}">
-      <h3>${c.name}</h3>
+      <h3>${esc(c.name)}</h3>
       ${c.chain ? `<div class="chain">${c.chain}</div>` : ''}
       <div class="why">${c.why}</div>
       <div class="state ${c.state}">${c.state}</div>
-      ${c.gaps.map(g => `<div class="gap"><span class="sev ${g.sev}">${g.sev}</span>${g.msg}</div>`).join('')}
-      ${c.note ? `<div class="untested">Not evaluated: ${c.note}. No findings here is not the same fact as no problems.</div>` : ''}
+      ${c.gaps.map(g => `<div class="gap"><span class="sev ${g.sev}">${esc(g.sev)}</span>${esc(g.msg)}</div>`).join('')}
+      ${c.note ? `<div class="untested">Not evaluated: ${esc(c.note)}. No findings here is not the same fact as no problems.</div>` : ''}
     </div>`).join('');
 }
 scan();

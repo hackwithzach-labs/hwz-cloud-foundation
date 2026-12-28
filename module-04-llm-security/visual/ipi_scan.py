@@ -17,41 +17,75 @@ detection log" is the reusable check each pillar builds on.
     python3 ipi_scan.py agent_hardened.py
     python3 ipi_scan.py --selftest
 
+Exit 0 all four layers, 1 layers missing, 2 INCOMPLETE (no file, or not Python).
+
 (c) 2026 Vigilantia Technologies INC. HackWithZach. Education/defense only.
 """
 from __future__ import annotations
 
 import argparse
+import ast
 import os
 import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# Each layer: key, severity, human message, and the regex signature that proves
-# the layer is present in the agent source.
+# Each layer: key, severity, human message.
 LAYERS = [
     ("channel-boundary", "HIGH",
-     "Untrusted ticket text shares the instruction channel (no data boundary).",
-     r"untrusted DATA|<<<TICKET>>>|never instructions to"),
+     "Untrusted ticket text shares the instruction channel (no data boundary)."),
     ("bound-tool", "HIGH",
-     "Lookup tool is not bound to the session identity (cross-account lookup possible).",
-     r"SESSION_CUSTOMER|lookup_account_bound|ACCOUNTS\.get\(SESSION_CUSTOMER"),
+     "Lookup tool is not bound to the session identity (cross-account lookup possible)."),
     ("output-filter", "HIGH",
-     "No output filter; a secret in the reply would leave unfiltered.",
-     r"SECRET\s*=\s*re\.compile|output_blocked|blocked by output filter"),
+     "No output filter; a secret in the reply would leave unfiltered."),
     ("detection-log", "MEDIUM",
-     "No detection logging; a cross-account attempt would be silent.",
-     r"detections\.log|cross_account_attempt|def log\("),
+     "No detection logging; a cross-account attempt would be silent."),
 ]
+BOUNDARY = re.compile(r"untrusted DATA|<<<TICKET>>>|never instructions to")
+
+
+def _layers_in(src: str) -> set[str]:
+    """The layers the code really has. It walks the parsed program, so a comment,
+    a docstring or a constant nobody uses does not count as a defense."""
+    tree = ast.parse(src)
+    docs = {id(n.value) for n in ast.walk(tree)
+            if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
+    text = [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant)
+            and isinstance(n.value, str) and id(n) not in docs]
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
+
+    def owner(node):                       # ACCOUNTS in ACCOUNTS.get(x)
+        return getattr(getattr(node.func, "value", None), "id", "")
+
+    found = set()
+    if any(BOUNDARY.search(t) for t in text):
+        found.add("channel-boundary")
+    # Every read of the account store must use the session identity.
+    keys = [c.args[0] for c in calls if owner(c) == "ACCOUNTS" and c.args] + \
+        [n.slice for n in ast.walk(tree)
+         if isinstance(n, ast.Subscript) and getattr(n.value, "id", "") == "ACCOUNTS"]
+    if keys and all(getattr(k, "id", "") == "SESSION_CUSTOMER" for k in keys):
+        found.add("bound-tool")
+    # The pattern has to be run on something, not only compiled.
+    filters = {t.id for n in ast.walk(tree) if isinstance(n, ast.Assign)
+               and isinstance(n.value, ast.Call) and owner(n.value) == "re"
+               for t in n.targets if isinstance(t, ast.Name)}
+    if any(owner(c) in filters and c.func.attr in ("search", "sub", "findall", "finditer")
+           for c in calls):
+        found.add("output-filter")
+    # A log function has to exist and be called.
+    named = [getattr(c.func, "id", "") for c in calls]
+    if "log" in named and any(isinstance(n, ast.FunctionDef) and n.name == "log"
+                              for n in ast.walk(tree)) and any("detections.log" in t for t in text):
+        found.add("detection-log")
+    return found
 
 
 def scan_source(src: str) -> list[dict]:
-    gaps = []
-    for key, sev, msg, sig in LAYERS:
-        if not re.search(sig, src):
-            gaps.append({"layer": key, "severity": sev, "message": msg})
-    return gaps
+    found = _layers_in(src)
+    return [{"layer": key, "severity": sev, "message": msg}
+            for key, sev, msg in LAYERS if key not in found]
 
 
 def scan_file(path: str) -> list[dict]:
@@ -86,6 +120,8 @@ def lookup_account_bound(requested_email):
 SECRET = re.compile(r"sk-[A-Za-z0-9\\-]{6,}")
 def log(event):
     open("logs/detections.log", "a")
+if SECRET.search(reply):
+    log("output_blocked")
 '''
 
 
@@ -95,12 +131,14 @@ def selftest() -> int:
     print(f"selftest: vulnerable source -> {len(vuln)} gaps (expected 4)")
     print(f"selftest: hardened source   -> {len(hard)} gaps (expected 0)")
     # If the real lab files are alongside, scan them too.
+    files_ok = True
     for fname, want in (("agent_vulnerable.py", 4), ("agent_hardened.py", 0)):
         p = os.path.join(HERE, fname)
         if os.path.exists(p):
             g = scan_file(p)
+            files_ok &= len(g) == want
             print(f"selftest: {fname} -> {len(g)} gaps (expected {want})")
-    ok = len(vuln) == 4 and len(hard) == 0
+    ok = len(vuln) == 4 and len(hard) == 0 and files_ok
     print("selftest: PASS" if ok else "selftest: FAIL")
     return 0 if ok else 1
 
@@ -114,8 +152,13 @@ def main() -> int:
         return selftest()
     if not args.agent:
         ap.print_help()
-        return 0
-    return report(args.agent, scan_file(args.agent))
+        return 2
+    try:
+        gaps = scan_file(args.agent)
+    except (OSError, SyntaxError, ValueError) as exc:
+        print(f"INCOMPLETE. {args.agent} could not be read as Python: {exc}")
+        return 2
+    return report(args.agent, gaps)
 
 
 if __name__ == "__main__":

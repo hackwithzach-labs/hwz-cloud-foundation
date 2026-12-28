@@ -50,3 +50,16 @@ variable "run_audit" {
   type        = bool
   default     = false
 }
+
+# --- the kill switch. Leave it out of your tfvars. Pull it on the command line. ---
+
+variable "kill_switch" {
+  description = "Cut off a tool now: research, notify or all. Empty means nobody is cut off."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = contains(["", "research", "notify", "all"], var.kill_switch)
+    error_message = "kill_switch must be research, notify, all, or empty."
+  }
+}

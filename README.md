@@ -34,14 +34,16 @@ Every project and pillar in this program, cloud and AI alike, follows the same f
 3. Run the fix script to remediate the findings. Repeatable and idempotent, and the code is explained so you understand exactly how each fix works.
 4. Run the same scan script from step 2 again. Every check now passes.
 
-Two guarantees hold for every project. Everything is explained, in a `LESSON.md` and in commented scripts. And everything is validated before you touch AWS: each project's scan and fix scripts ship with an offline `--selftest` that proves the fix closes exactly what the scan flags, so you are never running unproven code against your account.
+Two guarantees hold for every project. Everything is explained, in a `LESSON.md` and in commented scripts. And everything is validated before you touch AWS: each project's scanner, and every script that judges a result, ships with an offline `--selftest`, so you are never running unproven code against your account.
 
-Everything lives under the program folder:
+Everything lives in this one repo:
 
 ```
-Cloud-and-AI-Security-Engineer/
+hwz-cloud-foundation/
   module-01-cloud-foundation/     <- start here
-  ...more modules added as the program runs
+  ...
+  module-08-capstone/
+  hwz-lab-console/
 ```
 
 ## Read these first
@@ -97,7 +99,7 @@ Already have the code? `UPDATE.md` has the steps for the newest version.
 | 5. Pillar 2: AI APIs and MCP | 12 | `module-05-ai-apis-mcp` | `:5112` | Ready |
 | 6. Pillar 3: Agentic AI | 13 | `module-06-agentic-ai` | `:5113` | Ready |
 | 7. Pillar 4: Vibe Coding | 14 | `module-07-vibe-coding` | `:5114` | Ready |
-| 7b. Project 5: Find the Security Holes in AI Written Code (Widget Store) | 14 | `module-07-vibe-coding/widget-store` | `:5117`, start with `start-lab.ps1` | Ready |
+| 7b. Project 5: Find the Security Holes in AI Written Code (Widget Store) | 14 | `module-07-vibe-coding/widget-store` | `:5117`, start with `start-lab.ps1` (Windows) or `start-lab.sh` | Ready |
 | 8. Capstone: all pillars, one foundation | 15 | `module-08-capstone` | `:5115` | Ready |
 | Lab Console: every module on one screen | 16 | `hwz-lab-console` | `:5116` | Ready |
 
@@ -134,6 +136,21 @@ python app.py            # http://localhost:5111
 ```
 
 See `module-04-llm-security/visual/SHARED-IPI.md` for which pillar layers what on top.
+
+## Secure, and still what your code says
+
+Two checks, after every apply. The module's scanner says whether the stack is
+secure. `tools/drift.py` says whether AWS still matches your Terraform. Run both
+from the module's folder:
+
+```bash
+python3 scan/scan.py          # detect/detect.py in Module 3
+python3 ../tools/drift.py     # IN SYNC, DRIFT or INCOMPLETE
+```
+
+You build with Terraform here, never in the console. Anything changed outside it is
+drift. Put it back with `terraform apply`, or change the code, have it reviewed, and
+apply that.
 
 ## Start now
 

@@ -43,7 +43,7 @@ purpose, which is what you want on camera when the account is mid-apply.
 
 1. `terraform apply -var-file=baseline.tfvars`, the account goes blind
 2. `python attack/emit.py`, evidence is now written down
-3. Open this page: **BLIND**, 9 gaps, 5 HIGH
+3. Open this page: **BLIND**, 12 gaps, 7 HIGH (11 and 6 before step 2)
 4. `terraform apply -var-file=hardened.tfvars`, the SOC comes up
 5. `python attack/emit.py` again, filters only count what arrives *after* they exist
 6. Refresh: **WIRED**

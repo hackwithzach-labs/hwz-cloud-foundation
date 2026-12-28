@@ -16,8 +16,9 @@ calls, 20 legitimate calls, and 8 poisoned results.
 
 ## `scan/scan.py`: hwz-scan for the tool layer
 
-Same split as every scanner: `collect_live()` reads the posture (the
-`posture.json` the Terraform emits), `run_checks()` judges it. Five checks map to
+Same split as every scanner: `collect_live()` reads the posture (tool roles and
+egress from AWS, the rest from the `posture.json` Terraform emits),
+`run_checks()` judges it. Five checks map to
 the five gaps: MCP auth, per-tool least privilege, tool-call guardrail, tool
 allowlist, egress lock. `--selftest` proves unlocked to 5 and locked to 0.
 
@@ -47,7 +48,7 @@ and did not change. It never writes the posture file itself. Idempotent.
 
 Pillar 3 (Agentic AI) chains these tool calls in a loop toward a goal, so every
 weakness here compounds. The shared indirect-injection lab from Chapter 11
-delivers its payload through a poisoned tool result here. Every blocked call logs
-into the Chapter 10 SOC.
+delivers its payload through a poisoned tool result here. Every attempt is
+logged to `attack/attempts.log`.
 
 © 2026 Vigilantia Technologies INC. "HackWithZach" and the HackWithZach logo are trademarks of Vigilantia Technologies INC.

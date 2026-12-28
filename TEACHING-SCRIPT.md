@@ -7,9 +7,8 @@ record, the exact commands in order, the line that matters, and the screen that
 sells it. Commands are verified against the repo as it actually stands, not as
 it is supposed to stand.
 
-**Read the status line on each chapter before you set up.** Four chapters can be
-recorded today. Four cannot, and I have named exactly what is missing rather
-than letting you find out with the camera rolling.
+Every module and every visual lab is in the repo, so every chapter can be
+recorded today.
 
 © 2026 Vigilantia Technologies INC. ™ HackWithZach.
 
@@ -19,21 +18,20 @@ than letting you find out with the camera rolling.
 
 | Ch | Module | CLI lab | Visual lab | Record today? |
 |---|---|---|---|---|
-| 8 | module-01-cloud-foundation | `scan/scan.py`, `fix/fix.py` | **missing** | CLI only |
-| 9 | module-02-api-security | `app/`, `attack/attack.py` | **missing** | CLI only |
+| 8 | module-01-cloud-foundation | `scan/scan.py`, `fix/fix.py` | `visual/` on 5108 | **Yes, complete** |
+| 9 | module-02-api-security | `app/`, `attack/attack.py` | `visual/` on 5109 | **Yes, complete** |
 | 10 | module-03-observability-detection | `detect/detect.py`, `attack/emit.py` | `visual/` on 5110 | **Yes, complete** |
-| 11 | module-04-llm-security | `scan/`, `attack/inject.py`, `guard/` | `prompt-injection-lab/` on 5111 | **Yes, complete** |
-| 12 | module-05-ai-apis-mcp | `scan/`, `attack/toolattack.py` | **missing** | CLI only |
-| 13 | module-06-agentic-ai | `scan/`, `attack/agentattack.py` | **missing** | CLI only |
-| 14 | module-07-vibe-coding | **module does not exist** | **missing** | No |
-| 15 | module-08-capstone | **module does not exist** | **missing** | No |
+| 11 | module-04-llm-security | `scan/`, `attack/inject.py`, `guard/` | `visual/` on 5111 | **Yes, complete** |
+| 12 | module-05-ai-apis-mcp | `scan/`, `attack/toolattack.py` | `visual/` on 5112 | **Yes, complete** |
+| 13 | module-06-agentic-ai | `scan/`, `attack/agentattack.py` | `visual/` on 5113 | **Yes, complete** |
+| 14 | module-07-vibe-coding | `scan/`, `ci/gate.sh`, `widget-store/` | `visual/` on 5114 | **Yes, complete** |
+| 15 | module-08-capstone | `scan/`, `attack/end_to_end.py` | `visual/` on 5115 | **Yes, complete** |
 | 16 | hwz-lab-console | - | `hwz-lab-console/` on 5116 | Yes |
 | 17 to 20 | career chapters | - | - | Yes, talk-to-camera |
 
-**Shoot order I recommend:** 10, 11, 16 first. They are the two complete labs
-plus the dashboard, they are your strongest material, and recording them proves
-the format before you commit to eight more. Then 8 and 9 CLI-only. Then 12 and
-13 once their visual labs land. Then 14 and 15 once the modules exist.
+**Shoot order I recommend:** 10, 11, 16 first. They are your strongest
+material, and recording them proves the format before you commit to eight more.
+Then 8 and 9, then 12 and 13, then 14 and 15.
 
 ---
 
@@ -65,10 +63,12 @@ students trust you with their AWS account.
 
 ### The stop-parsing token
 
-On Windows PowerShell, Terraform installed via WinGet needs `--%` or the flags
-get mangled:
+PowerShell cuts an unquoted argument that starts with a hyphen at its first
+period, so `-var-file=baseline.tfvars` reaches Terraform in two pieces. Quotes
+fix it, and so does `--%`, which tells PowerShell to stop parsing the line:
 
 ```powershell
+terraform apply "-var-file=baseline.tfvars"
 terraform --% apply -var-file=baseline.tfvars
 ```
 
@@ -84,8 +84,11 @@ support emails.
 ### Pre-roll
 
 ```powershell
-cd C:\Users\hackwithzach\Claude-Cowork\PROJECTS\rebuild\module-01-cloud-foundation\module-03-observability-detection
-..\module-02-api-security\.venv\Scripts\Activate.ps1
+cd ~/hwz-cloud-foundation
+.venv\Scripts\Activate.ps1
+$env:AWS_PROFILE = "hwz-lab"
+aws sso login --profile hwz-lab
+cd module-03-observability-detection
 ```
 
 Browser tabs: AWS Console on **us-east-1**, and `http://localhost:5110` loaded
@@ -121,7 +124,7 @@ python detect\detect.py --selftest
 ```
 
 > "Before I point a security tool at a real account, I prove it against a
-> known-bad case and a known-good case. Blind fixture, nine gaps. Wired
+> known-bad case and a known-good case. Blind fixture, thirteen gaps. Wired
 > fixture, zero. If it ever stops catching the bad one or starts complaining
 > about the good one, I know before I spend a cent."
 
@@ -129,7 +132,9 @@ python detect\detect.py --selftest
 python detect\detect.py --project hwz --region us-east-1
 ```
 
-Nine gaps, five HIGH, red banner reading **BLIND**.
+Eleven gaps, six HIGH, red banner reading **BLIND**. The fixture has thirteen
+because it also carries the optional EC2 producer, which is off by default, and a
+Lambda group that already received events.
 
 ### Beat 4: the silence, which is the heart of this chapter
 
@@ -263,7 +268,7 @@ On camera, itemised:
 | Foundation (VPC, S3, KMS, CloudTrail) | KMS key ~$1/mo prorated | pennies |
 
 > "No NAT gateways anywhere in this course. That's deliberate, a NAT gateway
-> is forty-five dollars a month to sit there doing nothing, and it's the
+> is about thirty-three dollars a month to sit there doing nothing, and it's the
 > number one way people get hurt by a lab."
 
 ```powershell
@@ -295,7 +300,11 @@ aws logs describe-log-groups --log-group-name-prefix /hwz-lab --region us-east-1
 ### Pre-roll
 
 ```powershell
-cd ...\module-04-llm-security
+cd ~/hwz-cloud-foundation
+.venv\Scripts\Activate.ps1
+$env:AWS_PROFILE = "hwz-lab"
+aws sso login --profile hwz-lab
+cd module-04-llm-security
 ```
 
 Second terminal for the injection lab. Browser on `http://localhost:5111`.
@@ -317,8 +326,7 @@ Second terminal for the injection lab. Browser on `http://localhost:5111`.
 3. **Attack, CLI.** `python attack\inject.py`, the injection lands.
 4. **Attack, visual.** The injection lab is the video centrepiece:
    ```powershell
-   cd ..\prompt-injection-lab
-   $env:PORT=5111
+   cd visual
    python app.py
    ```
    Load the poisoned ticket, run **Vulnerable**, watch the secret light up red
@@ -326,9 +334,10 @@ Second terminal for the injection lab. Browser on `http://localhost:5111`.
    read **BLOCKED**.
 5. **The lesson between the two runs.** *"Same input. Same model. The only
    difference is a boundary between instructions and data."*
-6. **Harden and prove.** `terraform apply -var-file=hardened.tfvars`, then
-   `python scan\scan.py` again, then `python fix\fix.py` to show the remediation
-   path.
+6. **Harden and prove.** From `foundation`, `terraform apply "-var-file=hardened.tfvars"`,
+   then from the module folder `python scan\scan.py` again and
+   `python attack\inject.py --guarded`, then `python fix\fix.py` to show the
+   remediation path.
 7. **Cost and teardown.** The WAF web ACL is the only new billable line here,
    a few dollars a month, prorated to pennies for a session. Destroy, verify.
 
@@ -345,7 +354,9 @@ Second terminal for the injection lab. Browser on `http://localhost:5111`.
 together and it is the easiest episode you will make.
 
 ```powershell
-cd ...\hwz-lab-console
+cd ~/hwz-cloud-foundation
+.venv\Scripts\Activate.ps1
+cd hwz-lab-console
 $env:PORT=5116
 python app.py
 ```
@@ -363,8 +374,8 @@ Ch13 is 5113, this console is 5116.
 
 ## Chapter 8: Build the Cloud Foundation
 
-**Status: CLI only, no visual lab yet.** Record the CLI now, drop the visual
-segment in later, or wait. Target 30 to 35 minutes; this is the longest lab.
+**Status: complete, both labs exist.** Target 30 to 35 minutes; this is the
+longest lab.
 
 ### Beats
 
@@ -373,19 +384,23 @@ segment in later, or wait. Target 30 to 35 minutes; this is the longest lab.
    ground it stands on."*
 2. **Deploy weak.**
    ```powershell
-   cd module-01-cloud-foundation\foundation
+   cd ~/hwz-cloud-foundation/module-01-cloud-foundation/foundation
    terraform --% init
    terraform --% apply -var-file=baseline.tfvars
    ```
    Introduce `--%` here, once, and explain it.
-3. **Scan.** `python scan\scan.py`, the findings across VPC, S3, KMS, IAM,
-   CloudTrail.
+3. **Scan.** `cd ..`, then `python scan\scan.py`: 14 findings, 2 HIGH, across
+   VPC, S3, KMS, IAM, CloudTrail.
 4. **The Console walk.** Every finding, found by hand in the AWS Console. This
    is the chapter where students learn to navigate.
-5. **Harden.** `terraform apply -var-file=hardened.tfvars`, read the diff.
+5. **Harden.** `cd foundation`, `terraform apply "-var-file=hardened.tfvars"`, read
+   the diff, `cd ..`.
 6. **Rescan.** Same tool, clean.
-7. **`fix/fix.py`.** Show the remediation path for an account you did not build
-   with Terraform, because that is the account they will inherit at work.
+7. **Drift, then the incident drill.** `python3 ../tools/drift.py` says IN SYNC.
+   Then show `fix/fix.py` as what you run mid-incident. It needs the weak stack, so
+   apply `baseline.tfvars` again first; on a hardened stack it prints "Nothing to
+   fix". The scan passes and the drift check fails. Close it in Terraform with
+   `drift.py --adopt`: `module-01-cloud-foundation/DEPLOY.md`, the incident drill.
 8. **Cost and teardown.** KMS key is ~$1/month prorated; everything else is
    effectively free at lab scale. No NAT gateway, say it out loud. Destroy,
    then verify with `aws s3 ls` and `aws ec2 describe-vpcs`.
@@ -394,7 +409,7 @@ segment in later, or wait. Target 30 to 35 minutes; this is the longest lab.
 
 ## Chapter 9: API Security Foundations
 
-**Status: CLI only, no visual lab yet.** Target 25 minutes.
+**Status: complete, both labs exist.** Target 25 minutes.
 
 ### Beats
 
@@ -414,13 +429,13 @@ segment in later, or wait. Target 30 to 35 minutes; this is the longest lab.
    > "The weakness here was never in AWS. It was in four lines of config. That's
    > most real API breaches."
 6. **Cost and teardown.** The Bedrock interface endpoint is the one hourly
-   resource, roughly a cent an hour. Destroy it at the end of the session.
+   resource, about two cents an hour across its two zones. Destroy it at the end of the session.
 
 ---
 
 ## Chapters 12 and 13: MCP and Agentic
 
-**Status: CLI labs exist, visual labs do not.** Both modules now genuinely
+**Status: complete, both labs exist.** Both modules now genuinely
 compose the layers beneath them, which changes what students see on apply, say
 so on camera. Same seven beats; entry points are:
 
@@ -437,11 +452,10 @@ Chapter 13's headline: three proven layers underneath, one weak layer on top.
 
 ## Chapters 14 and 15: Vibe Coding and the Capstone
 
-**Status: blocked. The modules do not exist yet.** The Lab Console advertises
-both cards; there is no code behind either. Do not schedule these until
-`module-07-vibe-coding` and `module-08-capstone` are in the repo.
+**Status: complete, both modules and both labs exist.** The commands are in each
+module's `README.md`.
 
-When they land, Chapter 15 is your best episode: one poisoned ticket crossing
+Chapter 15 is your best episode: one poisoned ticket crossing
 all four pillars, the naked chain completing in silence, then the same ticket
 hitting four independent locks.
 
@@ -462,12 +476,9 @@ better than most.
 
 ## What has to get built before this script is complete
 
-1. `module-07-vibe-coding`, the Chapter 14 CI gate lab.
-2. `module-08-capstone`, the composed root and the end-to-end attack.
-3. Visual labs for chapters 8, 9, 12 and 13.
-4. Runbooks for modules 04, 05 and 06 (10 and the rest have them).
-5. The CloudWatch log-reading masterclass section in Chapter 10.
-6. The cost-and-teardown closer standardised across every chapter.
+1. Runbooks for modules 04, 05 and 06.
+2. The CloudWatch log-reading masterclass section in Chapter 10.
+3. The cost-and-teardown closer standardised across every chapter.
 
 ---
 

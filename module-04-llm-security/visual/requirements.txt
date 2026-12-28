@@ -3,7 +3,7 @@
 # Install only what you actually use:
 
 # The GUI support console (app.py):
-flask>=3.0.0         # python app.py -> http://localhost:5000
+flask>=3.0.0         # python app.py -> http://localhost:5111
 
 # Real-model backends (pick one):
 anthropic>=0.39.0    # HWZ_BACKEND=anthropic

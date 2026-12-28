@@ -35,6 +35,7 @@ python3 scan/scan.py --snapshot scan/fixtures/ai-generated-hardened.json
 
 # 3. the same gate against a real terraform plan
 python3 scan/scan.py --plan scan/fixtures/plan-weak.json
+#    -> NAKED. The same 6 gaps, read from a plan. exit 1.
 
 # 4. the browser version of all of it
 cd visual && pip install -r requirements.txt && python3 app.py   # :5114
@@ -65,7 +66,14 @@ nothing, so the artifact gate runs everything the artifact can answer and
 prints the name of what it deferred. Deferred is not dropped: the Chapter 8
 account scan still asks that question where it makes sense.
 
-Both decisions are in `scan/scan.py`, commented at the point where they bite.
+**An unread policy is never a PASS.** Terraform leaves a value out of the plan
+when AWS has not made it up yet, and every policy built from that value goes with
+it. The gate then says INCOMPLETE and exits 2, which fails the build like a gap
+does. Write the ARN from the bucket's name, as `generated/hardened/main.tf` does,
+and the policy is there to read. Resource types the gate has no rule for are
+listed as NOT CHECKED, so a PASS never speaks for them.
+
+These decisions are in `scan/scan.py`, commented at the point where they bite.
 
 ## Everything else in this pillar is a habit, not a tool
 

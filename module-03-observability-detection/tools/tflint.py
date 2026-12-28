@@ -21,7 +21,11 @@ import os
 import re
 import sys
 
-import hcl2
+try:
+    import hcl2
+except ImportError:
+    print("tflint: INCOMPLETE. Needs python-hcl2: pip install -r requirements.txt")
+    raise SystemExit(2)
 
 
 def load_dir(d):
@@ -32,7 +36,7 @@ def load_dir(d):
         if not fn.endswith(".tf"):
             continue
         path = os.path.join(d, fn)
-        with open(path) as fh:
+        with open(path, encoding="utf-8") as fh:
             try:
                 doc = hcl2.load(fh)
             except Exception as exc:
@@ -58,7 +62,7 @@ def raw_text(d):
     out = []
     for fn in sorted(os.listdir(d)):
         if fn.endswith(".tf") or fn.endswith(".tftpl"):
-            with open(os.path.join(d, fn)) as fh:
+            with open(os.path.join(d, fn), encoding="utf-8") as fh:
                 out.append(fh.read())
     return "\n".join(out)
 
@@ -157,6 +161,13 @@ def check_outputs(root_dir, root, children, root_text):
 
 def main():
     root_dir = sys.argv[1] if len(sys.argv) > 1 else "."
+    # A folder with no Terraform in it has nothing wrong with it either. That is
+    # not "clean", it is the wrong folder.
+    if not os.path.isdir(root_dir) or not any(
+            fn.endswith(".tf") for fn in os.listdir(root_dir)):
+        print(f"tflint: INCOMPLETE. No .tf file in {root_dir}. Name a folder that has "
+              "main.tf, like module-01-cloud-foundation/foundation")
+        return 2
     root = load_dir(root_dir)
     root_text = raw_text(root_dir)
 
@@ -178,12 +189,20 @@ def main():
     problems += check_wiring(root_dir, root, children)
     problems += check_outputs(root_dir, root, children, root_text)
 
+    for name, cfg in sorted(root["module"].items()):
+        src = _source(cfg)
+        if src and not src.startswith("./"):
+            print(f"tflint: not followed, module \"{name}\" from {src}. Lint that folder too.")
+
     if problems:
         print(f"tflint: {len(problems)} problem(s)")
         for p in problems:
             print("  -", p)
         return 1
     print("tflint: clean, parse OK, variables/outputs/module wiring consistent")
+    outside = [n for n, cfg in root["module"].items() if not (_source(cfg) or "").startswith("./")]
+    if outside:
+        print(f"  not checked, source outside this folder: {', '.join(outside)}")
     return 0
 
 

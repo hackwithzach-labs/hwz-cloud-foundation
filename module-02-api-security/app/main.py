@@ -45,6 +45,15 @@ def safety_breaker(requested_tokens: int) -> int:
     return min(requested_tokens, config.ABS_MAX_TOKENS_PER_CALL)
 
 
+# Control 4 covers refusals too. A 401, 403 or 429 is the line Chapter 10's
+# filters count, and an attack that leaves no line is an attack nobody sees.
+@app.exception_handler(HTTPException)
+async def refused(request: Request, exc: HTTPException):
+    audit({"token_id": getattr(request.state, "token_id", "unknown"),
+           "status": exc.status_code, "outcome": "refused", "detail": exc.detail})
+    return JSONResponse({"detail": exc.detail}, status_code=exc.status_code)
+
+
 # Control 1: audience-bound token verification
 def authenticate(authorization):
     if not authorization or not authorization.startswith("Bearer "):
@@ -157,7 +166,7 @@ def model_complete(prompt, max_tokens):
 @app.post("/v1/complete")
 async def complete(request: Request, authorization: str | None = Header(default=None)):
     claims = authenticate(authorization)
-    token_id = claims.get("sub", "unknown")
+    token_id = request.state.token_id = claims.get("sub", "unknown")
 
     raw = await request.body()
     try:
@@ -182,7 +191,7 @@ async def complete(request: Request, authorization: str | None = Header(default=
     completion, used_tokens, cost = model_complete(str(prompt), req_tokens)
     audit({"token_id": token_id, "audience": claims.get("aud"),
            "prompt_len": len(str(prompt)), "tokens": used_tokens,
-           "cost_usd": round(cost, 5), "outcome": "ok"})
+           "cost_usd": round(cost, 5), "status": 200, "outcome": "ok"})
     return JSONResponse({"completion": completion, "tokens": used_tokens, "cost_usd": round(cost, 5)})
 
 
