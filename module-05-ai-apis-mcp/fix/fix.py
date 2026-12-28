@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
 """
-fix.py  -  hwz-harden for Module 5. The automated remediation, the live-account
-partner to `terraform apply -var-file=hardened.tfvars`.
+fix.py  -  hwz-harden for Module 5. It runs the hardened profile for you:
 
-It turns on every lock for the tool layer: authenticate the MCP server and make
-it private, give each tool its own least-privilege role, add the tool allowlist
-and argument schema, lock egress, and wire the tool-call guardrail. In the lab
-it writes the locked posture the scanner reads; on a real account you extend the
-marked section to attach the per-tool IAM roles, the VPC endpoints, and the MCP
-auth via boto3. Idempotent.
+    terraform -chdir=foundation apply -var-file=hardened.tfvars
+
+on the stack you already deployed, keeping its project, environment and region.
+Terraform shows the plan and asks before it changes anything (--yes skips the
+question). Run it twice and the second run has nothing to do.
+
+What that changes, in plain words:
+  * In AWS: the one broad role every tool shared is deleted, and each tool gets
+    its own role that can do one job.
+  * Not in AWS: MCP auth, the tool allowlist, the egress lock and the tool-call
+    guardrail are lab switches. This lab deploys no MCP server and no tool, so
+    there is nothing in AWS to change for them. toolguard.py is the code you
+    put around your own tool calls.
+
+If nothing is deployed it changes nothing, says so, and exits 2.
 
     python3 fix/fix.py --project hwz --region us-east-1
     python3 scan/scan.py --project hwz --region us-east-1     # now PASS
@@ -18,35 +26,29 @@ auth via boto3. Idempotent.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 
-LOCKED = {
-    "mcp_authenticated": True,
-    "tool_least_priv": True,
-    "toolcall_guardrail": True,
-    "tool_allowlist": True,
-    "egress_locked": True,
-}
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "scan"))
+import hwzlive as live  # noqa: E402
 
-POSTURE = os.environ.get(
-    "HWZ_MCP_POSTURE",
-    os.path.join(os.path.dirname(__file__), "..", "scan", "posture.json"))
+FOUNDATION = os.path.normpath(os.path.join(HERE, "..", "foundation"))
+POSTURE = os.environ.get("HWZ_MCP_POSTURE", os.path.join(HERE, "..", "scan", "posture.json"))
+FLAGS = ("mcp_authenticated", "tool_least_priv", "toolcall_guardrail",
+         "tool_allowlist", "egress_locked")
 
 
 def selftest() -> int:
-    """Prove, with no AWS, that the posture this harden writes makes the scanner
-    report zero -- the same contract every other module's fix ships."""
+    """Prove, with no AWS, that hardened.tfvars turns on every control the
+    scanner judges, so applying it leaves the scanner nothing to report."""
     import importlib.util
-    here = os.path.dirname(__file__)
     spec = importlib.util.spec_from_file_location(
-        "hwz_scan_m5", os.path.join(here, "..", "scan", "scan.py"))
+        "hwz_scan_m5", os.path.join(HERE, "..", "scan", "scan.py"))
     scan = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(scan)
-    unlocked = {k: False for k in LOCKED}
-    before = scan.run_checks(unlocked)
-    after = scan.run_checks(dict(LOCKED))
+    before = scan.run_checks(live.flags_in(os.path.join(FOUNDATION, "baseline.tfvars")))
+    after = scan.run_checks(live.flags_in(os.path.join(FOUNDATION, "hardened.tfvars")))
     print(f"selftest: unlocked posture -> {len(before)} gaps (expected > 0)")
     print(f"selftest: locked   posture -> {len(after)} gaps (expected 0)")
     ok = len(before) > 0 and len(after) == 0
@@ -58,28 +60,20 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="hwz-harden: lock the MCP + tool layer.")
     ap.add_argument("--project", default="hwz")
     ap.add_argument("--region", default="us-east-1")
+    ap.add_argument("--yes", action="store_true",
+                    help="skip Terraform's own yes or no question")
     ap.add_argument("--selftest", action="store_true",
                     help="Prove the harden closes every scan gap, no AWS.")
     args = ap.parse_args()
     if args.selftest:
         return selftest()
-
-    # ---- On a real account, this is where you would: -----------------------
-    #   * require a token / mTLS on the MCP endpoint and move it into the VPC
-    #   * attach each tool Lambda its OWN least-privilege role
-    #   * enforce the registered-tool allowlist + argument schema at dispatch
-    #   * lock egress (VPC endpoints only; no open NAT) to kill SSRF
-    #   * wire toolguard.py in front of and behind every tool call
-    os.makedirs(os.path.dirname(POSTURE), exist_ok=True)
-    before = json.load(open(POSTURE)) if os.path.exists(POSTURE) else {}
-    with open(POSTURE, "w") as f:
-        json.dump(LOCKED, f, indent=2)
-
-    changed = [k for k, v in LOCKED.items() if not before.get(k, False)]
-    print("hardened: enabled " + ", ".join(changed) if changed
-          else "hardened: already fully locked (no-op)")
-    print("Run: python3 scan/scan.py  ->  expect PASS")
-    return 0
+    code = live.apply_hardened(POSTURE, FOUNDATION, FLAGS, args.project, args.region, args.yes)
+    if code == 0:
+        print("In AWS: one scoped role per tool in place of the shared broad role. The other four")
+        print("flags changed no AWS service: toolguard.py is the code you put around your own")
+        print("tool calls.")
+        print("Run: python3 scan/scan.py  to check it")
+    return code
 
 
 if __name__ == "__main__":
