@@ -181,7 +181,13 @@ def check_cloudtrail_queryable(snap):
     That only works if the trail is delivering to S3 (the hardened foundation
     ensures this). Surfaced as a low reminder, not a blocker."""
     f = []
-    if not snap.get("cloudtrail", {}).get("delivering_to_s3"):
+    ct = snap.get("cloudtrail", {})
+    if ct.get("stopped"):
+        f.append(("HIGH", "athena", ct["stopped"],
+                  "The trail is switched off or its state could not be read. A stopped "
+                  "trail records nothing new, and EventBridge gets its API call events "
+                  "from a trail that is logging, so the control-plane rules are deaf too."))
+    elif not ct.get("delivering_to_s3"):
         f.append(("LOW", "athena", "-",
                   "CloudTrail is not delivering to S3, so Athena historical queries "
                   "have no data. Detection can watch the present but cannot hunt the past."))
@@ -378,9 +384,20 @@ def collect_live(project, region):
         snap["security_hub"] = {"enabled": False}
 
     ct = boto3.client("cloudtrail", region_name=region)
-    snap["cloudtrail"] = {"delivering_to_s3": any(
-        project in t.get("Name", "") and t.get("S3BucketName")
-        for t in ct.describe_trails().get("trailList", []))}
+    trails = [t for t in ct.describe_trails().get("trailList", [])
+              if project in t.get("Name", "") and t.get("S3BucketName")]
+
+    def logging(trail):
+        # A trail keeps its settings after StopLogging. Only its status says so.
+        # Not allowed to ask is not the same as on.
+        try:
+            return ct.get_trail_status(Name=trail["TrailARN"]).get("IsLogging", False)
+        except Exception:
+            return False
+
+    on = any(logging(t) for t in trails)
+    snap["cloudtrail"] = {"delivering_to_s3": on,
+                          "stopped": trails[0]["Name"] if trails and not on else None}
 
     # -----------------------------------------------------------------------
     # PRODUCERS: who actually writes into a log group.
