@@ -1,10 +1,19 @@
 hwz-course-repo
-version: 2026.12.1
+version: 2026.12.2
 
 The same number is on the title page of both books. When they match, the book
 and the labs were tested together. The change list is at the back of each book.
 
-earlier version: 2026.08.10a, LAUNCH
+WHAT CHANGED IN 2026.12.2
+
+  The Module 1 scanner reads trails set up in the AWS console, and it never says
+  PASS when some services had nothing to check. It says INCOMPLETE. The fix
+  script keeps what a trail already records.
+
+  Already have the code? UPDATE.md has the steps for Windows and Mac. They keep
+  your own work.
+
+earlier versions: 2026.12.1; 2026.08.10a, LAUNCH
 
 LAYOUT (this is the release that makes the repo match the books)
 
