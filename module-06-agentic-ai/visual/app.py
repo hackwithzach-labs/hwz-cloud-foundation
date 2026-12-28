@@ -3,9 +3,9 @@
 Chapter 13: Agentic AI Security, as a visual lab.
 
 Six loop controls as cards, judged by the SAME scan/scan.py your terminal runs.
-BREACH to BLOCKED.
+BREACH to BLOCKED. It reads your account with the credentials your terminal uses.
 
-    pip install flask
+    pip install flask boto3
     python app.py           # http://localhost:5113
 
 (c) 2026 Vigilantia Technologies INC. TM HackWithZach.
@@ -38,7 +38,25 @@ CARDS = [
      "why": "Agent decisions audited into Chapter 10's detection chain. Without it, autonomous abuse is invisible after the fact."},
 ]
 
-lab = VisualLab(
+
+class Lab(VisualLab):
+    """Same renderer, one more verdict: no gap found and something not checked
+    is INCOMPLETE. Only a full read may turn the banner green."""
+
+    def judge(self, snap):
+        r = super().judge(snap)
+        if r["untested"] and not r["total"]:
+            r["verdict"] = "INCOMPLETE"
+        return r
+
+
+# Each card needs its control to have been read, or it stays amber.
+for c in CARDS:
+    field = scanner.SNAPSHOT_KEY[c["key"]]
+    c.update(requires=f"read:{field}", requires_label="run scan/scan.py to see why")
+DEMO_READ = {f"read:{k}": True for k in scanner.SNAPSHOT_KEY.values()}
+
+lab = Lab(
     scanner=scanner,
     chapter=13,
     pillar="Pillar 3: Agentic",
@@ -47,12 +65,12 @@ lab = VisualLab(
     cards=CARDS,
     weak_word="BREACH",
     hard_word="BLOCKED",
-    weak_line="The loop is steerable. A single poisoned step becomes an autonomous campaign.",
+    weak_line="With any of these open, a single poisoned step can become an autonomous campaign.",
     hard_line="Every loop control wired. One poisoned step stays one poisoned step.",
     cli_hint="python scan/scan.py --project hwz --region us-east-1",
     chain_footer="A single tool call is one decision. <b>A loop is a chain, and state carries the compromise forward.</b>",
-    demo_snapshots={"weak": WEAK, "hardened": HARD},
-    needs_aws=False,
+    demo_snapshots={"weak": {**WEAK, **DEMO_READ}, "hardened": {**HARD, **DEMO_READ}},
+    needs_aws=True,
 )
 
 app = lab.flask_app()
