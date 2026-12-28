@@ -5,11 +5,11 @@ Chapter 12: AI APIs and MCP Security, as a visual lab.
 Five tool controls as cards, judged by the SAME scan/scan.py your terminal
 runs. The headline number of this chapter is 5 -> 0.
 
-This scanner reads the posture file Terraform writes on apply, not the AWS API,
-so the lab needs no credentials, but it still follows your deploy: run
-`terraform apply -var-file=hardened.tfvars` and refresh.
+This scanner reads your tool roles and egress from AWS, with the credentials
+your terminal uses, and the rest from the posture file Terraform writes. It
+follows your deploy: run `terraform apply -var-file=hardened.tfvars` and refresh.
 
-    pip install flask
+    pip install flask boto3
     python app.py           # http://localhost:5112
 
 (c) 2026 Vigilantia Technologies INC. TM HackWithZach.
@@ -43,7 +43,25 @@ CARDS = [
      "why": "Open internet egress from a tool is SSRF and exfiltration waiting for an excuse. Lock it and the interesting attacks stop being possible."},
 ]
 
-lab = VisualLab(
+
+class Lab(VisualLab):
+    """Same renderer, one more verdict: no gap found and something not checked
+    is INCOMPLETE. Only a full read may turn the banner green."""
+
+    def judge(self, snap):
+        r = super().judge(snap)
+        if r["untested"] and not r["total"]:
+            r["verdict"] = "INCOMPLETE"
+        return r
+
+
+# Each card needs its control to have been read, or it stays amber.
+for c in CARDS:
+    field = scanner.SNAPSHOT_KEY[c["key"]]
+    c.update(requires=f"read:{field}", requires_label="run scan/scan.py to see why")
+DEMO_READ = {f"read:{k}": True for k in scanner.SNAPSHOT_KEY.values()}
+
+lab = Lab(
     scanner=scanner,
     chapter=12,
     pillar="Pillar 2: AI APIs & MCP",
@@ -56,8 +74,8 @@ lab = VisualLab(
     hard_line="All five controls wired. A hijacked tool call is contained to that tool's job.",
     cli_hint="python scan/scan.py --project hwz --region us-east-1",
     chain_footer="A tool is a hand reaching out of the sandbox. <b>Five controls decide how far it can reach.</b>",
-    demo_snapshots={"weak": WEAK, "hardened": HARD},
-    needs_aws=False,
+    demo_snapshots={"weak": {**WEAK, **DEMO_READ}, "hardened": {**HARD, **DEMO_READ}},
+    needs_aws=True,
 )
 
 app = lab.flask_app()
