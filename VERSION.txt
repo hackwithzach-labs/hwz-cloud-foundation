@@ -1,19 +1,33 @@
 hwz-course-repo
-version: 2026.12.2
+version: 2026.12.3
 
 The same number is on the title page of both books. When they match, the book
 and the labs were tested together. The change list is at the back of each book.
 
-WHAT CHANGED IN 2026.12.2
+WHAT CHANGED IN 2026.12.3
 
-  The Module 1 scanner reads trails set up in the AWS console, and it never says
-  PASS when some services had nothing to check. It says INCOMPLETE. The fix
-  script keeps what a trail already records.
+  Widget Store (Project 5): the store refuses requests that another website
+  sends. Before, any site open in your browser could run commands on your
+  computer while the weak store was running. Update before you start it again.
+
+  Starting weak/app.py by hand now runs it on your computer only.
+
+  The secret check never ran on Mac and Linux. The README has the commands and a
+  way to see it work.
+
+  Module 3: a CloudTrail trail that is stopped, or can't be checked, is a HIGH
+  finding. Before, it passed.
+
+  Capstone: a terraform apply that failed can't scan as PASS.
+
+  Modules 4, 5 and 6: the scan reads your AWS account and says INCOMPLETE when
+  it has nothing to read. fix.py runs the hardened terraform apply. Before, it
+  changed nothing in AWS and the scan still said PASS.
 
   Already have the code? UPDATE.md has the steps for Windows and Mac. They keep
   your own work.
 
-earlier versions: 2026.12.1; 2026.08.10a, LAUNCH
+earlier versions: 2026.12.2; 2026.12.1; 2026.08.10a, LAUNCH
 
 LAYOUT (this is the release that makes the repo match the books)
 
