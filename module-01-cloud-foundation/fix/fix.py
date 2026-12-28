@@ -355,11 +355,33 @@ def apply_live(snapshot, project, region, kms_key_arn, name_prefix=None):
             ct.update_trail(Name=t["name"], **kw)
             done.append(f"cloudtrail {t['name']}: {', '.join(kw)}")
         if not t.get("data_events"):
-            ct.put_event_selectors(TrailName=t["name"], EventSelectors=[{
-                "ReadWriteType": "All", "IncludeManagementEvents": True,
-                "DataResources": [{"Type": "AWS::S3::Object", "Values": ["arn:aws:s3"]}]}])
+            _record_s3_data_events(ct, t["name"])
             done.append(f"cloudtrail {t['name']}: S3 data events on")
     return done
+
+
+def _record_s3_data_events(ct, trail):
+    """Add S3 object reads and writes to a trail, and keep what it already records.
+
+    PutEventSelectors replaces the whole list, and sending one format deletes
+    the other. So: read, merge, write, in the format the trail already uses."""
+    now = ct.get_event_selectors(TrailName=trail)
+    advanced = now.get("AdvancedEventSelectors") or []
+    if advanced:
+        ct.put_event_selectors(TrailName=trail, AdvancedEventSelectors=advanced + [{
+            "Name": "S3 object reads and writes", "FieldSelectors": [
+                {"Field": "eventCategory", "Equals": ["Data"]},
+                {"Field": "resources.type", "Equals": [scan.S3_OBJECTS]}]}])
+        return
+    every = {"Type": scan.S3_OBJECTS, "Values": ["arn:aws:s3"]}
+    basic = copy.deepcopy(now.get("EventSelectors") or [])
+    home = next((s for s in basic if s.get("ReadWriteType", "All") == "All"), None)
+    if home is None:
+        home = {"ReadWriteType": "All", "IncludeManagementEvents": not basic}
+        basic.append(home)
+    home["DataResources"] = [r for r in home.get("DataResources") or []
+                             if r.get("Type") != scan.S3_OBJECTS] + [every]
+    ct.put_event_selectors(TrailName=trail, EventSelectors=basic)
 
 
 # ---------------------------------------------------------------------------
@@ -425,6 +447,49 @@ def _selftest_wildcard_fix():
     return ok
 
 
+class _FakeTrail:
+    """Stand-in for the two CloudTrail calls. Like AWS, a put replaces it all."""
+
+    def __init__(self, **selectors):
+        self.now = selectors
+
+    def get_event_selectors(self, TrailName):
+        return self.now
+
+    def put_event_selectors(self, TrailName, **selectors):
+        self.now = selectors
+
+
+def _selftest_trail_fix():
+    """Prove the data event fix clears the finding in both trail formats and
+    never drops something the trail already recorded."""
+    fn = "AWS::Lambda::Function"
+    old = {"Name": "functions", "FieldSelectors": [
+        {"Field": "eventCategory", "Equals": ["Data"]},
+        {"Field": "resources.type", "Equals": [fn]}]}
+    cases = {
+        "advanced": _FakeTrail(AdvancedEventSelectors=[old]),
+        "basic": _FakeTrail(EventSelectors=[{
+            "ReadWriteType": "All", "IncludeManagementEvents": True,
+            "DataResources": [{"Type": fn, "Values": ["arn:aws:lambda"]}]}]),
+        "basic, reads only": _FakeTrail(EventSelectors=[{
+            "ReadWriteType": "ReadOnly", "IncludeManagementEvents": True,
+            "DataResources": [{"Type": fn, "Values": ["arn:aws:lambda"]}]}]),
+        "new trail": _FakeTrail(),
+    }
+    bad = []
+    for name, ct in cases.items():
+        had = fn in json.dumps(ct.now)
+        _record_s3_data_events(ct, "hwz-lab-trail")
+        if scan.s3_data_events(ct.now) != "all" or (fn in json.dumps(ct.now)) != had:
+            bad.append(name)
+    if not cases["new trail"].now["EventSelectors"][0]["IncludeManagementEvents"]:
+        bad.append("new trail lost management events")
+    print("selftest: trail data event fix ->", f"BROKEN for {bad}" if bad else
+          "both formats recorded, nothing dropped")
+    return not bad
+
+
 def selftest():
     here = os.path.dirname(__file__)
     fx = os.path.join(here, "..", "scan", "fixtures", "insecure.json")
@@ -457,6 +522,8 @@ def selftest():
 
     if not _selftest_wildcard_fix():
         ok = False
+    if not _selftest_trail_fix():
+        ok = False
 
     print("hwz-fix selftest:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
@@ -484,7 +551,9 @@ def main():
 
     actions = plan(snap)
     if not actions:
-        print("Nothing to fix. Already hardened.")
+        missing = scan.not_checked(snap)
+        print("Nothing to fix in what was read. Not found for this project: "
+              + ", ".join(missing) if missing else "Nothing to fix. Already hardened.")
         sys.exit(0)
 
     print(f"{len(actions)} remediation(s) planned:")
