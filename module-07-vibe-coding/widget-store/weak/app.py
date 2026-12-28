@@ -345,7 +345,7 @@ def run_shell(cmd):
 def export():
     u = current_user()
     # FINDING shell-from-request: command injection. The filename goes into a
-    # shell string.  /export?name=receipt;whoami
+    # shell string.  /export?name=receipt;whoami  (on Windows: receipt%26whoami)
     name = request.args.get("name", "receipt")
     cmd = "echo building export for %s" % name
     return page('<div class="card"><h2>Export</h2><pre>%s</pre><p class="muted">ran: <code>%s</code></p></div>'
@@ -375,6 +375,15 @@ def close(_e):
 
 
 if __name__ == "__main__":
+    # LAB GUARD, the one part of this file the assistant did not write. Started
+    # directly, this file hands over to run_local.py, which serves the same app
+    # on 127.0.0.1 only. The line at the bottom is the finding, not the way in.
+    import runpy
+    import sys
+    sys.argv = ["run_local.py", "weak"]
+    runpy.run_path(os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "run_local.py"), run_name="__main__")
+
     # FINDING debug-mode-on + binds-all-interfaces: debug mode on, bound to every
     # interface. A stack trace on any error shows source, paths and local
     # variables, and the reloader console can execute code.

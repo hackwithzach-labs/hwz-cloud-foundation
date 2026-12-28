@@ -56,6 +56,36 @@ Cloud-and-AI-Security-Engineer/
 git config core.hooksPath .githooks
 ```
 
+On Mac and Linux run this too. Git skips the scan if the file is not marked as runnable.
+
+```bash
+chmod +x .githooks/pre-commit
+```
+
+Then see it work. This tries to commit a made-up key, then removes the file.
+
+Mac or Linux (Terminal):
+
+```bash
+echo AKIA"ABCDEFGHIJKLMNOP" > leak-test.txt
+git add leak-test.txt
+git commit -m "leak test"
+git rm -q -f leak-test.txt
+```
+
+Windows (PowerShell):
+
+```powershell
+Set-Content leak-test.txt ("AKIA" + "ABCDEFGHIJKLMNOP")
+git add leak-test.txt
+git commit -m "leak test"
+git rm -q -f leak-test.txt
+```
+
+You should see `BLOCKED: possible secret in leak-test.txt`. If you see `1 file changed`, the scan is off and the test got committed. `git reset --soft HEAD~1` takes that commit back and keeps your other work.
+
+Already have the code? `UPDATE.md` has the steps for the newest version.
+
 ## Program modules
 
 | Module | Chapter | Folder | Visual lab | Status |

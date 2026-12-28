@@ -11,7 +11,7 @@ then lock every one of those doors.
 scan/scan.py          hwz-scan for the agent loop: 6 gaps naked, PASS locked
 guard/agentguard.py   the loop guardrail (goal lock, memory, step budget, human gate)
 attack/agentattack.py mock-safe agent-abuse harness: 5/5 -> 0/5 guarded
-fix/fix.py            hwz-harden: lock the loop (+ offline --selftest)
+fix/fix.py            hwz-harden: runs the hardened apply (+ offline --selftest)
 foundation/           Terraform: per-tool least-privilege roles + the 6 flags
   modules/agent/      scoped per-tool roles (least priv) vs one broad shared role
   baseline.tfvars     all six controls off
@@ -25,7 +25,7 @@ TEACH.md HARDEN.md HOMEWORK.md LESSON.md   the chapter, the control map, the wor
 terraform apply -var-file=baseline.tfvars    # deploy the naked agent
 python3 scan/scan.py                          # 6 gaps
 python3 attack/agentattack.py                 # 5/5 abuses succeed
-python3 fix/fix.py                             # harden (or -var-file=hardened.tfvars)
+python3 fix/fix.py                             # harden (runs the hardened apply for you)
 python3 scan/scan.py                          # PASS
 python3 attack/agentattack.py --guarded       # 0/5
 python3 guard/agentguard.py --selftest         # goal/memory/budget/human all proven
@@ -59,6 +59,24 @@ Both must print nothing. Then stop any agent process you left running locally.
    attacker attempts.
 4. **Cascading agency**, a chain of individually-small actions adds up to one
    irreversible one, with no human gate.
+
+## What the scanner reads, and what PASS means
+
+`scan/scan.py` prints where each answer came from.
+
+- **AWS**: read from your account with your own credentials. Every tool role with its
+  inline and attached policies, and the audit log group.
+- **LAB**: The goal lock, memory guardrail, step budget and human gate. No AWS API can show these, so the scanner reads the flag from the
+  local file your last `terraform apply` wrote. It does not test them, and it
+  does not mean a guard is wrapped around your own app.
+
+Exit codes: 0 PASS, 1 gaps, 2 **INCOMPLETE**. INCOMPLETE means something could not
+be checked: nothing deployed, wrong `--project` or `--region`, no credentials, or a
+file that no longer matches the stack. It is never a pass.
+
+`fix/fix.py` runs the hardened `terraform apply` on the stack you have up, after
+Terraform's own yes or no question. With nothing deployed it changes nothing and
+says so.
 
 ## What gets hardened, and where
 

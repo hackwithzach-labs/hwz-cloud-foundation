@@ -63,6 +63,11 @@ def _local_only():
     # loopback Host header, so a DNS rebinding page cannot drive it.
     if request.host not in LOCAL_HOSTS:
         return Response("this lab answers on 127.0.0.1 only", status=403)
+    # The frame drives a store with a shell behind it, so a request that another
+    # website started stops here. Following a link to the two pages is fine.
+    if request.path not in ("/", "/attack") and \
+            request.headers.get("Sec-Fetch-Site") == "cross-site":
+        return Response("refused: another website sent this", status=403)
     return None
 
 

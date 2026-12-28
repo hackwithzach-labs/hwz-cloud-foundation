@@ -15,6 +15,12 @@
 # joins. So the lab never runs that line. This file imports the same app object
 # and serves it on loopback. The code you scan is unchanged; the exposure is not.
 #
+# IT ANSWERS YOU, NOT OTHER WEBSITES
+# Loopback alone does not keep a web page out: any site open in your browser can
+# send a request to 127.0.0.1:5200, and this store hands a request to a shell.
+# So requests that another site started are refused before the store sees them.
+# Every attack in the lab still works, because you are the one sending it.
+#
 # The launchers (start-lab.ps1, start-lab.sh) call this file. You can too.
 #
 # (c) 2026 Vigilantia Technologies INC. TM HackWithZach.
@@ -23,6 +29,7 @@ import importlib.util
 import runpy
 import os
 import sys
+from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOST = "127.0.0.1"
@@ -46,6 +53,23 @@ def load(name, path):
     return module
 
 
+def from_another_site(request, port):
+    """True when a page somewhere else sent this, or reached us by another name
+    (DNS rebinding). Browsers set Sec-Fetch-Site and a page cannot change it."""
+    ours = {"127.0.0.1:%d" % port, "localhost:%d" % port}
+    if request.host not in ours:
+        return True
+    site = request.headers.get("Sec-Fetch-Site")
+    if site:
+        return site == "cross-site"
+    for name in ("Origin", "Referer"):      # older browsers
+        sent = request.headers.get(name)
+        if sent and sent != "null" and urlsplit(sent).hostname not in \
+                ("127.0.0.1", "localhost"):
+            return True
+    return request.headers.get("Origin") == "null"
+
+
 def main(argv):
     if len(argv) != 2 or argv[1] not in TARGETS:
         print("usage: python run_local.py weak|hardened|admin|console")
@@ -63,6 +87,17 @@ def main(argv):
         runpy.run_path(path, run_name="__main__")
         return 0
     module = load(which, path)
+    from flask import request
+
+    @module.app.before_request
+    def only_you():
+        if from_another_site(request, port) and request.path != "/":
+            return ("Refused: another website sent this request to the lab store. "
+                    "Type the address into the address bar yourself.", 403)
+        if request.host.rsplit(":", 1)[0] not in (HOST, "localhost"):
+            return "This lab answers on 127.0.0.1 only.", 403
+        return None
+
     # The weak store keeps its debug pages, because "debug-mode-on" is one of
     # the findings you are meant to see. The reloader is off so the launcher
     # can stop exactly the process it started.

@@ -37,6 +37,8 @@ locals {
   name_prefix = "${var.project}-${var.environment}"
 }
 
+data "aws_caller_identity" "current" {}
+
 # --------------------------------------------------------------------------
 # PROVEN LAYER 1: the Chapter 8 foundation, pinned hardened.
 # --------------------------------------------------------------------------
@@ -106,6 +108,17 @@ module "waf" {
 resource "local_file" "posture" {
   filename = "${path.module}/../scan/posture.json"
   content = jsonencode({
+    # Which deploy this file describes. scan.py checks these against AWS, so a
+    # stale, copied or hand-written file is INCOMPLETE instead of a PASS.
+    source      = "terraform"
+    project     = var.project
+    environment = var.environment
+    region      = var.region
+    account_id  = data.aws_caller_identity.current.account_id
+    vpc_id      = module.foundation.vpc_id
+
+    api_resource_arn = var.api_resource_arn
+
     input_guardrail           = var.guardrails_enabled
     output_guardrail          = var.guardrails_enabled
     instruction_data_boundary = var.guardrails_enabled

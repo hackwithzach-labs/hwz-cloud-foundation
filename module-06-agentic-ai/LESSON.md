@@ -43,8 +43,9 @@ the deploy to scan to attack to harden to scan loop honest end to end.
 
 ## `fix/fix.py`: hwz-harden
 
-The live-account partner: locks the loop and records the posture. `--selftest`
-proves, with no AWS, that the posture it writes takes the scanner to zero.
+Runs the hardened apply on the stack you already have up, and says what it did
+and did not change. It never writes the posture file itself. `--selftest` proves,
+with no AWS, that `hardened.tfvars` takes the scanner to zero.
 
 ## Where it plugs in
 

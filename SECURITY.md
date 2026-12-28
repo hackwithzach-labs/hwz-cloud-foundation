@@ -15,6 +15,8 @@ What protects you here:
 git config core.hooksPath .githooks
 ```
 
+  On Mac and Linux also run `chmod +x .githooks/pre-commit`. Git skips a hook that is not marked as runnable. The README shows how to see it block a made-up key.
+
 - For a heavier net, run a dedicated scanner such as gitleaks or trufflehog in CI before anything merges.
 
 ## Credentials come from your environment, not the code

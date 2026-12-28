@@ -54,8 +54,14 @@ python appscan/appscan.py hardened/app.py   # PASS, exits 0
 the assistant wrote, and the scanner is meant to find it. Run as written, it
 would put an injectable store with plaintext passwords on every network your
 laptop joins. So the launchers start it through `run_local.py`, which imports
-the same app and serves it on 127.0.0.1 only. The file you scan is unchanged.
-Do not run `python weak/app.py` directly.
+the same app and serves it on 127.0.0.1 only. If you run `python weak/app.py`
+directly, it hands over to `run_local.py`, so that way is local only too. That
+handover is the one part of the file the assistant did not write.
+
+`run_local.py` also refuses requests that another website sends. A page open in
+your browser can reach 127.0.0.1, and the weak store hands a request to a shell.
+Every attack in the lab still works, because you are the one sending it. Stop
+the lab when you finish.
 
 ## See the website, and break it
 

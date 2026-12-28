@@ -49,6 +49,7 @@ Every step is explained in `LESSON.md`, and every script is validated offline (`
 
 ```bash
 git config core.hooksPath .githooks          # turn on the secret-scan hook
+chmod +x ../.githooks/pre-commit              # Mac and Linux, run this line too
 cd foundation && terraform init
 terraform apply -var-file=baseline.tfvars     # build the weak stack
 cd .. && python3 scan/scan.py                 # prove it insecure (FAIL)
