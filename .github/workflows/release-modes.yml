@@ -1,0 +1,33 @@
+# Temporary. Runs once on the release branch, then this file is deleted there.
+# GitHub's upload page saves every file without run permission, and Git on Mac
+# and Linux skips a hook that can't run. No outside actions, no secrets kept.
+name: release file modes
+on:
+  push:
+    branches: ["release/2026.12.3"]
+permissions:
+  contents: write
+jobs:
+  modes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mark the secret hook as runnable
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
+          echo "::add-mask::$auth"
+          g() { git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" "$@"; }
+          g clone --quiet --depth 1 --branch "$BRANCH" "https://github.com/$REPO" work
+          cd work
+          git update-index --chmod=+x .githooks/pre-commit
+          if git diff --cached --quiet; then echo "modes already right"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "Make the secret hook runnable"
+          g push origin "HEAD:$BRANCH"
+          git ls-files -s | grep ^100755
