@@ -79,6 +79,10 @@ module "api" {
 # tfvars, so the attack can never claim a control you did not deploy.
 # ---------------------------------------------------------------------------
 resource "local_file" "posture" {
+  # Written last. If the apply fails part way, there is no new posture file
+  # claiming controls on a stack that never finished.
+  depends_on = [module.foundation, module.api]
+
   filename = "${path.module}/posture.json"
 
   content = jsonencode({
