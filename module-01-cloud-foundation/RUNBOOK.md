@@ -65,6 +65,12 @@ python3 scan/scan.py --project hwz --region us-east-1
 Expect PASS, zero findings, exit code 0. Same scanner, same account, opposite
 result. The delta between step 2 and step 4 is the security lesson, made real.
 
+The first line of every scan says how many of each thing it read. If it says
+`NOT CHECKED` and `INCOMPLETE` (exit code 2), the scan found nothing to judge for
+some services. That is not a PASS. Deploy the stack from step 1, or check
+`--project` and `--region`. The scan reads what is tagged `Project=<project>`,
+plus roles and trails with the project in their name.
+
 ## 5. Tear it down
 
 ```bash
@@ -98,12 +104,14 @@ python3 fix/fix.py  --selftest     # proves the fix closes every finding the sca
 ```
 
 The scanner selftest runs the checks against a known-insecure and a known-secure
-fixture. The fix selftest does three things: it confirms the scanner finds
-nothing after the fix, it checks that every remediation the dry run promises is
-backed by a real AWS call, and it runs the IAM wildcard rewrite against a fake
-client to prove that call does what it claims. All three run offline.
+fixture, tries both formats a CloudTrail trail can use for data events, and
+confirms an account with nothing to check never gets a PASS. The fix selftest
+does four things: it confirms the scanner finds nothing after the fix, it checks
+that every remediation the dry run promises is backed by a real AWS call, and it
+runs the IAM wildcard rewrite and the trail data event fix against fake clients
+to prove those calls do what they claim. All four run offline.
 
-The middle check earns its place. A remediation was once planned and never
+The second check earns its place. A remediation was once planned and never
 performed: the dry run listed the wildcard fix, `--commit` silently skipped it,
 and `scan.py` kept reporting the same HIGH finding however many times you ran
 the fix. Nothing in the repo caught it, because the old selftest cleared the

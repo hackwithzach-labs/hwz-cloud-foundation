@@ -19,7 +19,7 @@ touches anything but your lab.
 
 (C) 2026 Vigilantia Technologies INC. All rights reserved.
 """
-import argparse, json, sys, os
+import argparse, contextlib, io, json, sys, os
 
 SEV = {"HIGH": 3, "MEDIUM": 2, "LOW": 1}
 
@@ -105,10 +105,65 @@ def check_kms(snap):
     return f
 
 
+S3_OBJECTS = "AWS::S3::Object"
+
+
+def s3_data_events(resp, buckets=()):
+    """How much S3 object activity a trail records: "all", "some" or "none".
+
+    resp is the answer from get_event_selectors(). AWS keeps this setting in
+    one of two lists, and a trail only ever uses one of them:
+      EventSelectors          basic. What this lab's Terraform writes.
+      AdvancedEventSelectors  advanced. What you can get from the AWS console.
+    Read one list only and a correct trail keeps failing the scan.
+
+    "all" means every read and every write on each bucket in buckets.
+    fix.py imports this rule for the same reason it imports the one above.
+    """
+    both, found = {"read", "write"}, False
+    seen = {f"arn:aws:s3:::{b}/": set() for b in (buckets or ["any-bucket"])}
+
+    def record(prefixes, kinds):
+        for arn in seen:
+            if any(arn.startswith(p) for p in prefixes):
+                seen[arn] |= kinds
+
+    for sel in resp.get("EventSelectors") or []:
+        kinds = {"ReadOnly": {"read"}, "WriteOnly": {"write"}}.get(
+            sel.get("ReadWriteType"), both)
+        for res in sel.get("DataResources") or []:
+            if res.get("Type") == S3_OBJECTS:
+                found = True
+                record(res.get("Values") or [], kinds)
+
+    for sel in resp.get("AdvancedEventSelectors") or []:
+        rules = {r["Field"]: r for r in sel.get("FieldSelectors") or []}
+        if (rules.pop("eventCategory", {}).get("Equals") != ["Data"]
+                or rules.pop("resources.type", {}).get("Equals") != [S3_OBJECTS]):
+            continue
+        found = True
+        only = rules.pop("readOnly", {}).get("Equals") or ["true", "false"]
+        arns = rules.pop("resources.ARN", {"StartsWith": ["arn:aws:s3"]})
+        # Any other rule, or an ARN rule that is not a plain "starts with",
+        # leaves some events out. Do not call that full coverage.
+        if not rules and not (set(arns) - {"Field", "StartsWith"}):
+            record(arns.get("StartsWith") or [],
+                   {"read" if v == "true" else "write" for v in only})
+
+    if not found:
+        return "none"
+    return "all" if all(kinds == both for kinds in seen.values()) else "some"
+
+
 def check_cloudtrail(snap):
     f = []
     trails = snap.get("cloudtrails", [])
-    if not trails:
+    others = snap.get("other_trails", 0)
+    if not trails and others:
+        f.append(("HIGH", "cloudtrail", "-",
+                  f"No trail named for this project. {others} other trail(s) exist, "
+                  "not checked."))
+    elif not trails:
         f.append(("HIGH", "cloudtrail", "-",
                   "No CloudTrail found. The account has no audit record."))
     for t in trails:
@@ -121,6 +176,8 @@ def check_cloudtrail(snap):
                       "Log file validation off. Log tampering is undetectable."))
         if not t.get("data_events"):
             f.append(("MEDIUM", "cloudtrail", name,
+                      "S3 data events only partly on. Some object reads or writes "
+                      "are not recorded." if t.get("data_events_partial") else
                       "No S3 data events. Object reads and writes are not recorded."))
         if not t.get("kms_encrypted"):
             f.append(("LOW", "cloudtrail", name,
@@ -147,7 +204,7 @@ def collect_live(project, region):
     import boto3
     tagval = project
     snap = {"s3_buckets": [], "security_groups": [], "vpcs": [],
-            "iam_roles": [], "kms_keys": [], "cloudtrails": []}
+            "iam_roles": [], "kms_keys": [], "cloudtrails": [], "other_trails": 0}
 
     s3 = boto3.client("s3", region_name=region)
     for b in s3.list_buckets().get("Buckets", []):
@@ -242,14 +299,19 @@ def collect_live(project, region):
     ct = boto3.client("cloudtrail", region_name=region)
     for t in ct.describe_trails().get("trailList", []):
         if project not in t.get("Name", ""):
+            snap["other_trails"] += 1
             continue
-        sel = ct.get_event_selectors(TrailName=t["TrailARN"]).get("EventSelectors", [])
-        data_ev = any(es.get("DataResources") for es in sel)
+        # The trail's own log bucket is left out: a trail does not have to
+        # record its own deliveries.
+        buckets = [b["name"] for b in snap["s3_buckets"]
+                   if b["name"] != t.get("S3BucketName")]
+        level = s3_data_events(ct.get_event_selectors(TrailName=t["TrailARN"]), buckets)
         snap["cloudtrails"].append({
             "name": t["Name"],
             "multi_region": t.get("IsMultiRegionTrail", False),
             "log_file_validation": t.get("LogFileValidationEnabled", False),
-            "data_events": data_ev,
+            "data_events": level == "all",
+            "data_events_partial": level == "some",
             "kms_encrypted": bool(t.get("KmsKeyId")),
         })
     return snap
@@ -258,7 +320,30 @@ def collect_live(project, region):
 # ---------------------------------------------------------------------------
 # REPORT + CLI
 # ---------------------------------------------------------------------------
-def report(findings):
+SERVICES = [("s3_buckets", "S3 buckets"), ("security_groups", "security groups"),
+            ("vpcs", "VPCs"), ("iam_roles", "IAM roles"), ("kms_keys", "KMS keys"),
+            ("cloudtrails", "trails")]
+
+
+def not_checked(snap):
+    """Services with nothing in this project to judge. A missing trail is not
+    listed here because check_cloudtrail already reports it as a finding."""
+    return [n for k, n in SERVICES if not snap.get(k) and k != "cloudtrails"]
+
+
+def report(findings, snap):
+    # A check with nothing to read finds nothing wrong. That is not the same as
+    # a hardened service, so say what was read and never print PASS over a gap.
+    print("Checked: " + ", ".join(f"{n} {len(snap.get(k, []))}" for k, n in SERVICES))
+    missing = not_checked(snap)
+    if missing:
+        print("NOT CHECKED, none found for this project: " + ", ".join(missing))
+        print("Deploy the lab stack first, or check --project and --region. This scan reads")
+        print("what is tagged Project=<project>, plus roles and trails named with it.")
+    print()
+    if not findings and missing:
+        print("INCOMPLETE. Nothing wrong in what was read, but this is not a PASS.")
+        return 2
     if not findings:
         print("PASS. No findings. This foundation is hardened.")
         return 0
@@ -270,9 +355,65 @@ def report(findings):
     return 1
 
 
+def _selector(**rules):
+    return {"FieldSelectors": [{"Field": k.replace("_", "."), **v} for k, v in rules.items()]}
+
+
+def _selftest_trails():
+    """Both trail formats, and an account where most services are empty."""
+    data = dict(eventCategory={"Equals": ["Data"]}, resources_type={"Equals": [S3_OBJECTS]})
+    mgmt = _selector(eventCategory={"Equals": ["Management"]})
+
+    fn = "AWS::Lambda::Function"
+
+    def basic(kind, arn, rtype=S3_OBJECTS):
+        return {"EventSelectors": [{"ReadWriteType": kind, "DataResources": [
+            {"Type": rtype, "Values": [arn]}]}]}
+
+    def adv(*selectors):
+        return {"AdvancedEventSelectors": [mgmt, *selectors]}
+
+    reads, writes = {"Equals": ["true"]}, {"Equals": ["false"]}
+    lab = {"StartsWith": ["arn:aws:s3:::lab/"]}
+    cases = [
+        ("basic, all buckets", "all", basic("All", "arn:aws:s3")),
+        ("basic, lab bucket", "all", basic("All", "arn:aws:s3:::lab/")),
+        ("basic, another bucket", "some", basic("All", "arn:aws:s3:::other/")),
+        ("basic, reads only", "some", basic("ReadOnly", "arn:aws:s3")),
+        ("basic, Lambda only", "none", basic("All", "arn:aws:lambda", fn)),
+        ("basic, management only", "none", {"EventSelectors": [{"ReadWriteType": "All"}]}),
+        ("advanced, all buckets", "all", adv(_selector(**data))),
+        ("advanced, lab bucket", "all", adv(_selector(**data, resources_ARN=lab))),
+        ("advanced, reads plus writes", "all", adv(_selector(**data, readOnly=reads),
+                                                   _selector(**data, readOnly=writes))),
+        ("advanced, reads only", "some", adv(_selector(**data, readOnly=reads))),
+        ("advanced, one event name", "some",
+         adv(_selector(**data, eventName={"Equals": ["GetObject"]}))),
+        ("advanced, management only", "none", adv()),
+        ("nothing set", "none", {}),
+    ]
+    bad = [n for n, want, resp in cases if s3_data_events(resp, ["lab"]) != want]
+
+    # One perfect trail and nothing else is not a hardened foundation.
+    trail = {"name": "hwz-trail", "multi_region": True, "log_file_validation": True,
+             "data_events": True, "kms_encrypted": True}
+    for name, want, snap in [("only a trail", 2, {"cloudtrails": [trail]}),
+                             ("empty account", 1, {}),
+                             ("trail with another name", 1, {"other_trails": 1})]:
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = report(run_checks(snap), snap)
+        if code != want or "PASS. No findings" in out.getvalue():
+            bad.append(name)
+    print(f"selftest: trail formats and empty services -> {len(cases) + 3 - len(bad)} "
+          f"of {len(cases) + 3} right")
+    for n in bad:
+        print("  ! wrong answer for:", n)
+    return not bad
+
+
 def selftest():
     here = os.path.dirname(__file__)
-    ok = True
+    ok = _selftest_trails()
     with open(os.path.join(here, "fixtures", "insecure.json")) as fh:
         ins = run_checks(json.load(fh))
     with open(os.path.join(here, "fixtures", "secure.json")) as fh:
@@ -305,7 +446,7 @@ def main():
             snap = json.load(fh)
     else:
         snap = collect_live(a.project, a.region)
-    sys.exit(report(run_checks(snap)))
+    sys.exit(report(run_checks(snap), snap))
 
 
 if __name__ == "__main__":
