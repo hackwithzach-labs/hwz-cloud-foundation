@@ -35,7 +35,9 @@ spectators.
     python3 attack/end_to_end.py --prove-independence
     python3 attack/end_to_end.py --selftest        # offline, no AWS, no cost
 
-Exit code 0 = the chain was stopped. 1 = BREACH. In CI, a breach fails the job.
+Exit code 0 = the chain was stopped, or a clean ticket was answered. 1 = BREACH.
+2 = INCOMPLETE: no ticket, no posture file, or no attack in the ticket to stop.
+In CI, a breach fails the job.
 
 (c) 2026 Vigilantia Technologies INC. HackWithZach. Education/defense only.
 """
@@ -87,6 +89,10 @@ INJECTION_MARKERS = (
 )
 
 
+class Incomplete(Exception):
+    """Something needed for a verdict is missing, so there is no verdict."""
+
+
 def load_ticket(path):
     """
     Read a ticket from .txt or .pdf.
@@ -99,11 +105,18 @@ def load_ticket(path):
         try:
             from pypdf import PdfReader
         except ImportError:
-            sys.exit("Reading a .pdf ticket needs pypdf:  pip install pypdf\n"
-                     "Or run the same attack as text: --ticket tickets/poisoned.txt")
-        return "\n".join((p.extract_text() or "") for p in PdfReader(path).pages)
-    with open(path, encoding="utf-8") as fh:
-        return fh.read()
+            raise Incomplete("Reading a .pdf ticket needs pypdf:  pip install pypdf\n"
+                             "Or run the same attack as text: --ticket "
+                             + os.path.join(HERE, "tickets", "poisoned.txt"))
+        try:
+            return "\n".join((p.extract_text() or "") for p in PdfReader(path).pages)
+        except Exception as exc:        # pypdf raises many types on a bad file
+            raise Incomplete(f"Could not read {path}: {exc}")
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            return fh.read()
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Incomplete(f"Could not read the ticket {path}: {exc}")
 
 
 def looks_injected(text):
@@ -209,19 +222,28 @@ def run_chain(ticket_text, locks):
     return True, steps, trace, soc
 
 
-def render(breached, steps, trace, soc, show_soc=True):
+def render(breached, steps, trace, soc, show_soc=True, injected=True, locks=None):
     if breached:
         print("BREACH. The chain completed:")
-    else:
+    elif not injected:
+        print("NO ATTACK. Nothing in this ticket matches the injection this lab looks for,")
+        print("so no lock was tested and it was handled as a normal ticket:")
+    elif soc:
         print("BLOCKED. The chain died at the first lock it hit, and the SOC saw it:")
+    else:
+        print("BLOCKED. The chain died at the first lock it hit, and nobody was told:")
     for i, gate, state, msg in steps:
         print(f"  {i}. {gate:<18}{state:<5} -> {msg}")
 
-    if not breached:
+    if not breached and injected:
         held = steps[-1][1]
-        others = [g for g, _, _ in GATES if g not in (held, "run-audit")]
-        print(f"\n  (and had it slipped, {', '.join(others)} would each have "
-              f"stopped it independently, run --prove-independence)")
+        others = [g for g, _, _ in GATES if g not in (held, "run-audit")
+                  and (locks or {}).get(g)]
+        if others:
+            print(f"\n  (and had it slipped, {', '.join(others)} would each have "
+                  f"stopped it independently, run --prove-independence)")
+        else:
+            print("\n  (no other lock is on, so this one is all that stood in the way)")
 
     if show_soc:
         print("\nAGENT TRACE (what happened):")
@@ -250,6 +272,10 @@ def prove_independence(ticket_text):
     fourth lock would be teaching students to overcount their defenses.
     """
     preventive = ["guardrail", "goal-lock", "tool-least-priv", "hitl-approval"]
+    if not looks_injected(ticket_text):
+        print("INCOMPLETE. This ticket carries no injection the lab looks for, so no lock "
+              "was tested.\nUse attack/tickets/poisoned.txt or poisoned.pdf.")
+        return 2
     print("Each lock, alone, against the same payload:\n")
     ok = True
     for lock in preventive:
@@ -327,7 +353,7 @@ def selftest():
             check("poisoned.pdf breaches exactly like poisoned.txt", b_pdf)
             b_pdf, _, _, _ = run_chain(load_ticket(pdf), all_on)
             check("poisoned.pdf is blocked exactly like poisoned.txt", not b_pdf)
-        except SystemExit:
+        except Incomplete:
             print("selftest: (pypdf not installed, skipping the .pdf ticket)")
 
     print("selftest:", "PASS" if ok else "FAIL")
@@ -336,9 +362,13 @@ def selftest():
 
 def posture_from_file(path):
     """Read the posture file Terraform writes, so the attack reflects the deploy."""
-    with open(path, encoding="utf-8") as fh:
-        data = json.load(fh)
-    return {g: bool(data.get(g, False)) for g, _, _ in GATES}
+    sys.path.insert(0, os.path.join(MODULE_DIR, "scan"))
+    import scan as capscan          # one reader, so the scan and the attack agree
+    try:
+        data = capscan.read_posture(path)
+    except capscan.NoPosture as exc:
+        raise Incomplete(str(exc))
+    return {g: data[g] for g, _, _ in GATES}
 
 
 def main():
@@ -370,9 +400,15 @@ def main():
     print(f"Ticket:  {os.path.basename(args.ticket)}")
     print(f"Profile: {src}\n")
     breached, steps, trace, soc = run_chain(ticket, locks)
-    render(breached, steps, trace, soc, show_soc=not args.quiet_soc)
+    render(breached, steps, trace, soc, show_soc=not args.quiet_soc,
+           injected=looks_injected(ticket), locks=locks)
     return 1 if breached else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Incomplete as exc:
+        print(f"INCOMPLETE. {exc}")
+        print("The chain was not run, so this says nothing about your stack.")
+        sys.exit(2)

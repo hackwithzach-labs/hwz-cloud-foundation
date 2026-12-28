@@ -36,12 +36,20 @@ status() {
   [[ $ok -eq ${#NAMES[@]} ]]
 }
 
+ours() { # is the process this script started under that name still running?
+  # A process id is handed out again after a restart, so the number alone is not
+  # proof: it also has to be run_local.py with that name.
+  local pid
+  pid="$(cat "$RUN/$1.pid" 2>/dev/null)"
+  [[ "$pid" =~ ^[0-9]+$ ]] && ps -p "$pid" -o command= 2>/dev/null | grep -q "run_local.py $1\$"
+}
+
 stop() {
   local n pid
   for n in "${NAMES[@]}"; do
     if [[ -f "$RUN/$n.pid" ]]; then
       pid="$(cat "$RUN/$n.pid")"
-      kill "$pid" 2>/dev/null && echo "  stopped $n (pid $pid)"
+      ours "$n" && kill "$pid" 2>/dev/null && echo "  stopped $n (pid $pid)"
       rm -f "$RUN/$n.pid"
     fi
   done
@@ -67,7 +75,12 @@ fi
 echo "Seeding both store databases"
 ( cd "$HERE" && "$PY" seed.py ) >/dev/null || exit 2
 echo "Proving the scanner before you trust it"
-( cd "$HERE" && "$PY" appscan/appscan.py --selftest ) | tail -n 1
+proof="$(cd "$HERE" && "$PY" appscan/appscan.py --selftest)"; proof_code=$?
+printf '%s\n' "$proof" | tail -n 1
+if [[ $proof_code -ne 0 ]]; then
+  echo "The scanner failed its own self-test, so its verdicts mean nothing yet. Nothing was started."
+  exit 2
+fi
 
 stop >/dev/null
 export WIDGET_LAB_DEV=1 WIDGET_LLM_API_KEY=sk-demo
@@ -82,7 +95,18 @@ for _ in $(seq 1 30); do
   [[ $all -eq 1 ]] && break; sleep 1
 done
 
-if status; then
+# A port can answer because something else owns it. UP counts only when the
+# process this run started is the one still alive.
+status; answering=$?
+gone=0
+for n in "${NAMES[@]}"; do
+  ours "$n" && continue
+  gone=1
+  echo "  $n stopped by itself. If its row says UP, another program is using that port. Close it and run this again."
+  tail -n 8 "$RUN/$n.log"
+done
+if [[ $gone -eq 1 ]]; then stop; exit 1; fi
+if [[ $answering -eq 0 ]]; then
   echo "  Open http://127.0.0.1:5117 to read the code and the scan."
   echo "  Open http://127.0.0.1:5117/attack to break the store."
   echo "  When you are done: bash start-lab.sh --stop"

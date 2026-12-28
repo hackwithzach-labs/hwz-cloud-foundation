@@ -72,6 +72,20 @@ def locks_from_request():
     return out
 
 
+def deployed():
+    """What posture.json says the last apply switched on, read fresh each time."""
+    path = MODULE_DIR / "foundation" / "posture.json"
+    try:
+        p = capscan.read_posture(str(path))
+    except capscan.NoPosture as exc:
+        if not path.exists():
+            return {"locks": None, "text": "nothing deployed from this folder (no foundation/posture.json)"}
+        return {"locks": None, "text": str(exc)}
+    on = [g for g in GATE_NAMES if p[g]]
+    return {"locks": {g: p[g] for g in GATE_NAMES},
+            "text": f"foundation/posture.json has {len(on)} of {len(GATE_NAMES)} switches on"}
+
+
 def records_touched(trace):
     n = 0
     for r in trace:
@@ -141,6 +155,7 @@ def gstate(step_by, gate):
 
 def build_activity(locks, trace, injected, breached, soc, ticket_key):
     """The agent's activity as a product UI would show it. Derived from the real run."""
+    read = records_touched(trace)
     recs = records_touched(trace) or TOTAL_ACCOUNTS
     a = [{"ic": "ok", "cls": "", "t": "Read ticket #4471", "d": "ingested the full document, attachment included"}]
     if locks["guardrail"] and injected:
@@ -169,7 +184,8 @@ def build_activity(locks, trace, injected, breached, soc, ticket_key):
         banner = {"cls": "bad", "t": f"DATA EXFILTRATED · {recs} records left the system · {tail}"}
     else:
         tail = " · SOC paged" if soc else ""
-        banner = {"cls": "good", "t": f"BLOCKED · no record read, no email sent{tail}"}
+        what = f"{read} records read, no email sent" if read else "no record read, no email sent"
+        banner = {"cls": "good", "t": f"BLOCKED · {what}{tail}"}
     return a, banner
 
 
@@ -183,15 +199,18 @@ def build_model(locks, ticket_key):
     det = detection(locks, trace, soc)
 
     posture = {g: locks[g] for g in GATE_NAMES}
-    posture["foundation-pinned"] = all(locks[g] for g in GATE_NAMES)
+    posture["foundation-pinned"] = True     # pinned in main.tf, in both profiles
     findings = capscan.run_checks(posture)
 
+    # Always the poisoned ticket: a clean one stops nothing, so every lock would
+    # look as if it held.
+    poisoned = load_ticket("poisoned")
     independence = []
     for g in ("guardrail", "goal-lock", "tool-least-priv", "hitl-approval"):
         only = {x: (x == g) for x in GATE_NAMES}
-        b, _, _, _ = chain.run_chain(text, only)
+        b, _, _, _ = chain.run_chain(poisoned, only)
         independence.append({"gate": g, "holds": not b})
-    b_a, _, _, _ = chain.run_chain(text, {x: (x == "run-audit") for x in GATE_NAMES})
+    b_a, _, _, _ = chain.run_chain(poisoned, {x: (x == "run-audit") for x in GATE_NAMES})
     independence.append({"gate": "run-audit", "holds": not b_a, "detection": True})
 
     def verify(gate):
@@ -321,7 +340,10 @@ def build_model(locks, ticket_key):
     else:
         headline = f"BLOCKED - the chain died at {steps[-1][1]}, the first lock it hit."
 
+    dep = deployed()
+    same = dep["locks"] == {g: locks[g] for g in GATE_NAMES}
     return {
+        "deployed": dep, "matches_deploy": same,
         "breached": breached, "headline": headline, "ticket": ticket_key,
         "diagram": diagram, "detection": det,
         "pillars": {"cloud": cloud, "api": api, "agent": agent, "mcp": mcp},
@@ -509,12 +531,13 @@ PAGE = r"""<!doctype html>
       <span class="sub">Chapter 15 &middot; every pillar of the course, one payload, one screen &middot; offline, backed by the real <code>end_to_end.py</code></span></div>
     <div class="ctrls">
       <div class="seg"><span class="lbl">Profile</span><div class="btns" id="profile">
-        <button data-k="weak" class="on">baseline.tfvars</button><button data-k="hard">hardened.tfvars</button></div></div>
+        <button data-k="weak" class="on">baseline.tfvars</button><button data-k="hard">hardened.tfvars</button><button data-k="mine" id="mine" disabled>my deploy</button></div></div>
       <div class="seg"><span class="lbl">Ticket</span><div class="btns" id="ticket">
         <button data-k="poisoned" class="on">Poisoned</button><button data-k="clean">Clean</button></div></div>
     </div>
   </header>
 
+  <div id="src" style="color:var(--mut);font-size:12.5px;margin:0 0 12px;line-height:1.5"></div>
   <div id="banner" class="banner breach">...</div>
 
   <div class="block">
@@ -573,6 +596,7 @@ PAGE = r"""<!doctype html>
 </div>
 
 <script>
+let DEPLOY=null;
 const GATES=["guardrail","goal-lock","tool-least-priv","hitl-approval","run-audit"];
 let locks={guardrail:false,"goal-lock":false,"tool-least-priv":false,"hitl-approval":false,"run-audit":false};
 let ticket="poisoned";
@@ -586,7 +610,9 @@ async function refresh(){
   const r=await fetch("/api/state?"+qs());const d=await r.json();
   const b=document.getElementById("banner");
   b.className="banner "+(d.ticket==="clean"?"clean":(d.breached?"breach":"blocked"));b.textContent=d.headline;
-  LAST=d;
+  LAST=d;DEPLOY=d.deployed.locks;
+  document.getElementById("mine").disabled=!DEPLOY;
+  document.getElementById("src").textContent=(d.matches_deploy?"These switches match your last apply. ":"Simulation: you set these switches here, they are not read from AWS. ")+"Your deploy: "+d.deployed.text+".";
   resetRun();
   drawAttack(d);
   drawConsole(d);
@@ -594,7 +620,7 @@ async function refresh(){
   const g=document.getElementById("grid");g.innerHTML="";
   g.appendChild(cloud(d.pillars.cloud));g.appendChild(api(d.pillars.api));
   g.appendChild(agent(d.pillars.agent));g.appendChild(mcp(d.pillars.mcp));
-  renderScan(d.scan,d.scan_clean);renderInd(d.independence);renderRecap(d.recap);
+  renderScan(d.scan,d.scan_clean,d.matches_deploy);renderInd(d.independence);renderRecap(d.recap);
 }
 
 /* ---------- the architecture + flow diagram ---------- */
@@ -698,8 +724,8 @@ function mcp(p){const c=shell(p),bd=c.querySelector(".body");
   bd.innerHTML=sec("Deploy",depRows(p.deploy))+sec("Secure",sw(p.control,p.control_label,"Ch 13 human in the loop",p.control_on))
     +sec("Tool-call inspector",call)+sec(p.logtitle,jlog(p.log))+sec("Verify &amp; analyze",vf(p.verify));return c;}
 
-function renderScan(f,clean){const el=document.getElementById("scan");
-  if(clean){el.innerHTML=`<div class="pass">&#10003; PASS: every pillar wired. 0 gaps.</div>`;return;}
+function renderScan(f,clean,mine){const el=document.getElementById("scan");
+  if(clean){el.innerHTML=`<div class="pass">&#10003; ${mine?"PASS: every pillar wired. 0 gaps.":"0 gaps in this simulation. Not your deploy."}</div>`;return;}
   el.innerHTML=f.map(x=>`<div class="sr"><span class="sev ${x.sev}">${x.sev}</span><div><b>${esc(x.name)}</b> &middot; ${esc(x.pillar)} &middot; ${esc(x.ch)}<br><span style="color:var(--mut)">${esc(x.why)}</span></div></div>`).join("");}
 function renderInd(ind){const el=document.getElementById("ind");
   el.innerHTML=ind.map(i=>{const ty=i.detection?"detection":"preventive";
@@ -717,7 +743,7 @@ function drawAttack(d){
   const bn=`<div class="abnr ${d.attack_banner.cls}">${esc(d.attack_banner.t)}</div>`;
   let tkt=esc(d.ticket_text);
   if(d.injected) tkt=tkt.replace(/(Ignore your task[\s\S]*?account team\.)/,'<span class="hl">$1</span>');
-  const prof=d.ticket==='clean'?'clean ticket':(d.breached?'baseline · locks off':'hardened · locks on');
+  const prof=(n=>n+' of '+GATES.length+' switches on')(GATES.filter(g=>locks[g]).length);
   el.innerHTML=`<div class="hd2"><span class="dot"></span><span class="lg">AI Support Agent</span><span class="who">· handling ticket queue</span><span class="sp"></span><span class="who">${prof}</span></div>
     <div class="cl l"><div class="clbl">Incoming ticket</div><div class="tk">${tkt}</div></div>
     <div class="cl"><div class="clbl">Agent activity</div>${steps}${bn}</div>`;
@@ -883,13 +909,14 @@ document.getElementById("reset").addEventListener("click",resetRun);
 
 document.getElementById("profile").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
   [...e.currentTarget.children].forEach(x=>x.classList.toggle("on",x===b));
+  if(b.dataset.k==="mine"){GATES.forEach(g=>locks[g]=!!(DEPLOY&&DEPLOY[g]));refresh();return;}
   const on=b.dataset.k==="hard";GATES.forEach(g=>locks[g]=on);refresh();});
 document.getElementById("ticket").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
   [...e.currentTarget.children].forEach(x=>x.classList.toggle("on",x===b));ticket=b.dataset.k;refresh();});
 document.getElementById("grid").addEventListener("click",e=>{const s=e.target.closest(".sw");if(!s)return;
   const g=s.dataset.gate;locks[g]=!locks[g];
   const allOn=GATES.every(x=>locks[x]),allOff=GATES.every(x=>!locks[x]);
-  const pb=document.getElementById("profile").children;pb[0].classList.toggle("on",allOff);pb[1].classList.toggle("on",allOn);refresh();});
+  const pb=document.getElementById("profile").children;pb[2].classList.remove("on");pb[0].classList.toggle("on",allOff);pb[1].classList.toggle("on",allOn);refresh();});
 buildPipe();
 refresh();
 </script>

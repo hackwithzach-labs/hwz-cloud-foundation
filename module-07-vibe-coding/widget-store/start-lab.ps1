@@ -8,6 +8,10 @@
 #
 # Works from any folder, including a brand new PowerShell window at your home
 # folder: it finds its own files from where the script lives.
+# If Windows says "running scripts is disabled on this system", start it with
+# the policy set for this one run. Nothing on your machine is changed:
+#   powershell -ExecutionPolicy RemoteSigned -File .\start-lab.ps1
+#
 # Everything listens on 127.0.0.1. Nothing is reachable from your network.
 # (c) 2026 Vigilantia Technologies INC. TM HackWithZach.
 ###############################################################################
@@ -61,15 +65,27 @@ function Show-Status {
     return ($up -eq $Labs.Count)
 }
 
+function Get-LabProcess([string]$Name) {
+    # The process this script started under that name, or nothing. Windows hands
+    # a process id out again after a restart, so the number alone is not proof:
+    # it also has to be this lab's own Python.
+    $pidFile = Join-Path $Run ($Name + '.pid')
+    if (-not (Test-Path $pidFile)) { return $null }
+    $text = "$(Get-Content $pidFile -Raw)".Trim()
+    if ($text -notmatch '^\d+$') { return $null }
+    $p = Get-Process -Id ([int]$text) -ErrorAction SilentlyContinue
+    if ($null -ne $p -and $p.Path -like '*\.venv\Scripts\python*.exe') { return $p }
+    return $null
+}
+
 function Stop-Lab {
     foreach ($lab in $Labs) {
         $pidFile = Join-Path $Run ($lab.Name + '.pid')
         if (Test-Path $pidFile) {
-            $procId = [int]((Get-Content $pidFile -Raw).Trim())
-            $p = Get-Process -Id $procId -ErrorAction SilentlyContinue
+            $p = Get-LabProcess $lab.Name
             if ($null -ne $p) {
-                Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
-                Write-Host "  stopped $($lab.Name) (pid $procId)"
+                Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+                Write-Host "  stopped $($lab.Name) (pid $($p.Id))"
             }
             Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
         }
@@ -112,7 +128,13 @@ try {
     & $Py seed.py | Out-Null
     if ($LASTEXITCODE -ne 0) { Write-Host 'seed.py failed'; exit 2 }
     Write-Host 'Proving the scanner before you trust it'
-    & $Py appscan\appscan.py --selftest | Select-Object -Last 1
+    $proof = & $Py appscan\appscan.py --selftest
+    $proofCode = $LASTEXITCODE
+    $proof | Select-Object -Last 1
+    if ($proofCode -ne 0) {
+        Write-Host 'The scanner failed its own self-test, so its verdicts mean nothing yet. Nothing was started.'
+        exit 2
+    }
 } finally {
     Pop-Location
 }
@@ -136,7 +158,19 @@ for ($i = 0; $i -lt 30; $i++) {
     Start-Sleep -Seconds 1
 }
 
-if (Show-Status) {
+# A port can answer because something else owns it. UP counts only when the
+# process this run started is the one still alive.
+$gone = @($Labs | Where-Object { $null -eq (Get-LabProcess $_.Name) })
+$answering = Show-Status
+if ($gone.Count -gt 0) {
+    foreach ($lab in $gone) {
+        Write-Host "  $($lab.Name) stopped by itself. If its row says UP, another program is using that port. Close it and run this again."
+        Get-Content (Join-Path $Run ($lab.Name + '.err.log')) -Tail 8 -ErrorAction SilentlyContinue
+    }
+    Stop-Lab
+    exit 1
+}
+if ($answering) {
     Write-Host '  Open http://127.0.0.1:5117 to read the code and the scan.'
     Write-Host '  Open http://127.0.0.1:5117/attack to break the store.'
     Write-Host '  When you are done: .\start-lab.ps1 -Stop'

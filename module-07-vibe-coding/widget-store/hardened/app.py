@@ -80,6 +80,7 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=1800,
 )
 
+NO_SUCH_USER = seed.pbkdf2(secrets.token_urlsafe(16), os.urandom(16))
 DB = os.path.join(HERE, "store.db")
 
 
@@ -113,9 +114,23 @@ def security_headers(resp):
 # CLOSES identity-in-request: the user id lives in a signed session cookie, and
 # the role is read from the database on every request, never from the client.
 # --------------------------------------------------------------------------
+# A signed cookie stays valid until it expires, wherever a copy of it went. So
+# each sign-in gets an id, and signing out ends that id on the server.
+_ENDED = {}
+
+
+def end_session():
+    now = time.time()
+    for sid in [k for k, t in _ENDED.items() if t < now]:
+        del _ENDED[sid]
+    if session.get("sid"):
+        _ENDED[session["sid"]] = now + app.permanent_session_lifetime.total_seconds()
+    session.clear()
+
+
 def current_user():
     uid = session.get("uid")
-    if uid is None:
+    if uid is None or session.get("sid") in _ENDED:
         return None
     row = db().execute(
         "SELECT id, username, role FROM users WHERE id = ?", (uid,)).fetchone()
@@ -148,7 +163,9 @@ def csrf_token():
 def check_csrf():
     sent = request.form.get("csrf", "")
     held = session.get("csrf", "")
-    if not held or not secrets.compare_digest(sent, held):
+    # Bytes, not str: compare_digest raises on a non-ASCII str, and a forged
+    # token should be a 403, not a stack trace.
+    if not held or not secrets.compare_digest(sent.encode(), held.encode()):
         audit.log("csrf.reject", path=request.path)
         abort(403, "CSRF token missing or invalid.")
 
@@ -229,11 +246,15 @@ def login():
     row = db().execute(
         "SELECT id, password FROM users WHERE username = ?", (username,)).fetchone()
     # CLOSES plaintext-passwords: constant-time verify against a salted KDF hash.
-    if row is None or not seed.verify(password, row["password"]):
+    # An unknown name does the same hashing work as a wrong password, so the time
+    # the answer takes does not say which names exist.
+    stored = row["password"] if row is not None else NO_SUCH_USER
+    if not seed.verify(password, stored) or row is None:
         audit.log("login.fail", username=username, remote=request.remote_addr)
         return render("""<div class="card">Wrong username or password.</div>""")
     session.clear()
     session["uid"] = row["id"]
+    session["sid"] = secrets.token_urlsafe(16)
     session.permanent = True
     audit.log("login.ok", uid=row["id"], remote=request.remote_addr)
     return redirect(url_for("catalog"))
@@ -241,7 +262,7 @@ def login():
 
 @app.route("/logout")
 def logout():
-    session.clear()
+    end_session()
     return redirect(url_for("login_page"))
 
 

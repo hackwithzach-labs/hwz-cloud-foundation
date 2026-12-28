@@ -20,7 +20,11 @@ from werkzeug.exceptions import BadRequest
 # value is typed and bounded before it reaches a query or a template. A missing
 # or malformed value is a 400, not a stack trace.
 # --------------------------------------------------------------------------
-def require_int(value, field, lo=None, hi=None):
+# The largest whole number SQLite can hold. Past it the driver raises.
+MAX_INT = 2 ** 63 - 1
+
+
+def require_int(value, field, lo=None, hi=MAX_INT):
     try:
         n = int(value)
     except (TypeError, ValueError):
