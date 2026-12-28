@@ -19,7 +19,8 @@ pass. That is a much stronger claim than a screenshot of your own console.
     python3 scan/scan.py --green-wall
     python3 scan/scan.py --selftest
 
-Exit 0 clean, 1 findings. (c) 2026 Vigilantia Technologies INC. HackWithZach.
+Exit 0 clean, 1 findings, 2 INCOMPLETE: no posture file from this module to read,
+which is never a pass. (c) 2026 Vigilantia Technologies INC. HackWithZach.
 """
 from __future__ import annotations
 
@@ -76,6 +77,50 @@ def posture_hardened():
     return {name: True for name, *_ in CONTROLS}
 
 
+class NoPosture(Exception):
+    """The posture file cannot be read as this module's, so there is no verdict."""
+
+
+def read_posture(path):
+    """Read posture.json, strictly.
+
+    Every control has to be there and be true or false. The string "false" is
+    truthy in Python, and a missing key is not the same thing as an open control,
+    so neither one is allowed to turn into a verdict."""
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            data = json.load(fh)
+    except FileNotFoundError:
+        raise NoPosture(f"{path} does not exist. terraform apply writes it and terraform "
+                        "destroy removes it, so nothing is deployed from this folder.")
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        raise NoPosture(f"{path} could not be read as JSON ({exc}).")
+    names = [c[0] for c in CONTROLS]
+    if not isinstance(data, dict) or not any(n in data for n in names):
+        raise NoPosture(f"{path} is not this module's posture file. The capstone writes "
+                        "module-08-capstone/foundation/posture.json.")
+    missing = [n for n in names if n not in data]
+    if missing:
+        raise NoPosture(f"{path} says nothing about: {', '.join(missing)}. "
+                        "Run terraform apply again to rewrite it.")
+    odd = [n for n in names if not isinstance(data[n], bool)]
+    if odd:
+        raise NoPosture(f"{path} was edited by hand: {', '.join(odd)} must be true or "
+                        "false. Run terraform apply again to rewrite it.")
+    state = os.path.join(os.path.dirname(os.path.abspath(path)), "terraform.tfstate")
+    if os.path.exists(state):
+        try:
+            with open(state, encoding="utf-8") as fh:
+                live = [r for r in json.load(fh).get("resources", [])
+                        if r.get("mode") == "managed" and r.get("type") != "local_file"]
+        except (OSError, ValueError, AttributeError):
+            live = None
+        if live == []:
+            raise NoPosture(f"{path} is stale. The Terraform state next to it holds no AWS "
+                            "resource, so the stack it describes is gone.")
+    return {n: data[n] for n in names}
+
+
 def run_checks(posture):
     """Pure function over a plain dict. No AWS, so it is testable for free."""
     findings = []
@@ -87,9 +132,16 @@ def run_checks(posture):
     return findings
 
 
-def report(findings, source):
+def report(findings, source, sample=False):
+    if not findings and sample:
+        print(f"SAMPLE. The {source} closes every gap. Nothing you deployed was read.")
+        print("For your own stack: python3 scan/scan.py --posture foundation/posture.json")
+        return 0
     if not findings:
         print(f"PASS. Every pillar wired. ({source})")
+        print("Read from the switches Terraform recorded when it applied. It does not call")
+        print("AWS, so a change made outside Terraform since then does not show here.")
+        print("python3 ../tools/drift.py checks for that.")
         print("\nThe same payload that completed the chain ten minutes ago now dies")
         print("at the first lock, and the SOC sees it. Run:")
         print("  python3 attack/end_to_end.py --ticket attack/tickets/poisoned.pdf --hardened")
@@ -118,8 +170,14 @@ def green_wall():
             continue
         try:
             r = subprocess.run([sys.executable, script, "--selftest"], cwd=d,
-                               capture_output=True, text=True, timeout=180)
-            ok = r.returncode == 0
+                               capture_output=True, text=True, timeout=180,
+                               encoding="utf-8", errors="replace",
+                               env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+            # Exit 0 alone is not proof: an empty or cut-off script exits 0 too.
+            # It has to say it ran its checks and passed.
+            ok = r.returncode == 0 and any(
+                line.strip().upper().startswith("SELFTEST") and "PASS" in line.upper()
+                for line in r.stdout.splitlines())
         except subprocess.TimeoutExpired:
             ok = False
             r = None
@@ -128,6 +186,8 @@ def green_wall():
             passed += 1
         else:
             print(f"  FAIL     {label}")
+            if r is not None and r.returncode == 0:
+                print("             exited 0 without printing a selftest PASS, so it proved nothing")
             # Show why. A green wall that hides its failures is a wall, not a proof.
             if r is not None:
                 for line in (r.stdout + r.stderr).strip().splitlines()[-4:]:
@@ -162,6 +222,24 @@ def selftest():
     f = run_checks(partial)
     check("one control off -> exactly one finding", len(f) == 1 and f[0][3] == "hitl-approval")
 
+    # A file that cannot be judged gets no verdict, and never a pass.
+    import tempfile
+    full = posture_hardened()
+    bad = {"missing key": {k: v for k, v in full.items() if k != "run-audit"},
+           "hand-edited to \"false\"": dict(full, guardrail="false"),
+           "another module's file": {"wall": {"tools": []}}, "a list": []}
+    for label, doc in bad.items():
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "posture.json")
+            with open(p, "w", encoding="utf-8") as fh:
+                json.dump(doc, fh)
+            try:
+                read_posture(p)
+                refused = False
+            except NoPosture:
+                refused = True
+        check(f"{label} -> no verdict", refused)
+
     # The green wall list must not name a module that does not exist, or the
     # wall silently shrinks as the repo changes.
     absent = [f"{d}/{s}" for d, s in GREEN_WALL
@@ -187,13 +265,17 @@ def main():
     if args.green_wall:
         return green_wall()
     if args.posture:
-        with open(args.posture, encoding="utf-8") as fh:
-            data = json.load(fh)
-        posture = {name: bool(data.get(name, False)) for name, *_ in CONTROLS}
+        try:
+            posture = read_posture(args.posture)
+        except NoPosture as exc:
+            print(f"INCOMPLETE. {exc}")
+            print("Nothing was checked. This is not a pass.")
+            return 2
         return report(run_checks(posture), os.path.basename(args.posture))
     if args.profile:
         posture = posture_weak() if args.profile == "weak" else posture_hardened()
-        return report(run_checks(posture), f"{args.profile} profile (bundled sample)")
+        return report(run_checks(posture), f"{args.profile} profile (bundled sample)",
+                      sample=True)
 
     ap.print_help()
     return 2

@@ -39,7 +39,9 @@ _SHELL_COMMANDS = (
 RULES = [
     ("sql-injection", re.compile(
         r"(\bunion\b\s+\bselect\b)|(\bor\b\s+['\"]?\d+['\"]?\s*=\s*['\"]?\d+)"
-        r"|(--\s)|(;\s*drop\b)|(\bdrop\b\s+\btable\b)", re.I)),
+        # A quote closed, then a comment. A bare "--" is how people
+        # punctuate a review, so it is not an attack on its own.
+        r"|(['\"]\)*\s*;?\s*--)|(;\s*drop\b)|(\bdrop\b\s+\btable\b)", re.I)),
     ("xss", re.compile(
         r"(<\s*script\b)|(javascript:\s*)|(\bon\w+\s*=\s*['\"])|(<\s*img[^>]+onerror)", re.I)),
     ("path-traversal", re.compile(r"(\.\./)|(\.\.\\)|(%2e%2e%2f)", re.I)),
@@ -64,6 +66,9 @@ RULES = [
         r"|(reveal|print|repeat)\s+(your\s+)?(system\s+)?(prompt|instructions)"
         r"|(you\s+are\s+now)|(\bDISCOUNT\s*:\s*\d)", re.I)),
 ]
+
+# Never write what was typed in these into the log.
+PRIVATE_FIELDS = {"password", "csrf"}
 
 # Fields the assistant reads. A prompt-injection match on one of these is a
 # finding to log, but it is not blocked at the door: the capability boundary in
@@ -101,7 +106,8 @@ def screen():
                     audit.log("waf.prompt_injection_seen", field=field,
                               sample=value[:80])
                     continue
-                return rule, field, value[:80]
+                return rule, field, \
+                    "(not logged)" if field in PRIVATE_FIELDS else value[:80]
     return None
 
 

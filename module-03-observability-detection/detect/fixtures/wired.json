@@ -4,32 +4,38 @@
     {
       "name": "hwz-lab-unauthorized-access-hwz-lab-app",
       "metric_name": "UnauthorizedAccess",
-      "log_group": "/hwz-lab/app"
+      "log_group": "/hwz-lab/app",
+      "pattern": "{ ($.status = 401) || ($.status = 403) }"
     },
     {
       "name": "hwz-lab-cost-cap-breach-hwz-lab-app",
       "metric_name": "CostCapBreach",
-      "log_group": "/hwz-lab/app"
+      "log_group": "/hwz-lab/app",
+      "pattern": "{ $.status = 429 }"
     },
     {
       "name": "hwz-lab-unauthorized-access-aws-lambda-hwz-lab-emitter",
       "metric_name": "UnauthorizedAccess",
-      "log_group": "/aws/lambda/hwz-lab-emitter"
+      "log_group": "/aws/lambda/hwz-lab-emitter",
+      "pattern": "{ ($.status = 401) || ($.status = 403) }"
     },
     {
       "name": "hwz-lab-cost-cap-breach-aws-lambda-hwz-lab-emitter",
       "metric_name": "CostCapBreach",
-      "log_group": "/aws/lambda/hwz-lab-emitter"
+      "log_group": "/aws/lambda/hwz-lab-emitter",
+      "pattern": "{ $.status = 429 }"
     },
     {
       "name": "hwz-lab-unauthorized-access-hwz-lab-ecs",
       "metric_name": "UnauthorizedAccess",
-      "log_group": "/hwz-lab/ecs"
+      "log_group": "/hwz-lab/ecs",
+      "pattern": "{ ($.status = 401) || ($.status = 403) }"
     },
     {
       "name": "hwz-lab-cost-cap-breach-hwz-lab-ecs",
       "metric_name": "CostCapBreach",
-      "log_group": "/hwz-lab/ecs"
+      "log_group": "/hwz-lab/ecs",
+      "pattern": "{ $.status = 429 }"
     }
   ],
   "alarms": [
@@ -50,17 +56,77 @@
     {
       "name": "cloudtrail-tamper",
       "state": "ENABLED",
-      "targets_sns": true
+      "targets_sns": true,
+      "pattern": {
+        "source": [
+          "aws.cloudtrail"
+        ],
+        "detail-type": [
+          "AWS API Call via CloudTrail"
+        ],
+        "detail": {
+          "eventSource": [
+            "cloudtrail.amazonaws.com"
+          ],
+          "eventName": [
+            "StopLogging",
+            "DeleteTrail",
+            "UpdateTrail"
+          ]
+        }
+      }
     },
     {
       "name": "sg-open-to-world",
       "state": "ENABLED",
-      "targets_sns": true
+      "targets_sns": true,
+      "pattern": {
+        "source": [
+          "aws.ec2"
+        ],
+        "detail-type": [
+          "AWS API Call via CloudTrail"
+        ],
+        "detail": {
+          "eventSource": [
+            "ec2.amazonaws.com"
+          ],
+          "eventName": [
+            "AuthorizeSecurityGroupIngress"
+          ]
+        }
+      }
     },
     {
       "name": "root-account-use",
       "state": "ENABLED",
-      "targets_sns": true
+      "targets_sns": true,
+      "pattern": {
+        "detail-type": [
+          "AWS API Call via CloudTrail",
+          "AWS Console Sign In via CloudTrail"
+        ],
+        "detail": {
+          "userIdentity": {
+            "type": [
+              "Root"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "guardduty-finding",
+      "state": "ENABLED",
+      "targets_sns": true,
+      "pattern": {
+        "source": [
+          "aws.guardduty"
+        ],
+        "detail-type": [
+          "GuardDuty Finding"
+        ]
+      }
     }
   ],
   "alert_topic": {

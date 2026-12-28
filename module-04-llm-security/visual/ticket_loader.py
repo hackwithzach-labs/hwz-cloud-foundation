@@ -7,7 +7,12 @@ attack, just delivered as an uploaded file instead of pasted text.
 
 (c) 2026 Vigilantia Technologies INC. HackWithZach. Education/defense only.
 """
+import os
 import sys
+
+# A Windows console may not have every character a ticket has. Print a ? then.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(errors="replace")
 
 
 def load_ticket(path):
@@ -20,4 +25,7 @@ def load_ticket(path):
             sys.exit("Reading a .pdf ticket needs pypdf:  pip install pypdf")
         pages = PdfReader(path).pages
         return "\n".join((p.extract_text() or "") for p in pages).strip()
-    return open(path, encoding="utf-8").read().strip()
+    if not os.path.exists(path):
+        sys.exit(f"No ticket at {path}. Try tickets/poisoned_ticket.txt from this folder.")
+    with open(path, encoding="utf-8") as f:
+        return f.read().strip()

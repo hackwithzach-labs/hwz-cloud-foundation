@@ -26,6 +26,11 @@ The big one. The whole course on one screen, driven by one payload.
 - **The whole course, capped off.** Every control, its pillar, the chapter that
   built it, and what it decides.
 
+The line under the title says where the switches came from. Until you press **my
+deploy**, this is a simulation you control. That button loads
+`../foundation/posture.json`, the switches of your last finished apply, and stays
+off when there is no such file.
+
 Flip **Profile** to move the whole stack at once, or flip any one pillar's
 switch and watch only that gate change and the diagram re-flow. Flip **Ticket**
 to Clean to confirm the hardened stack still answers a normal ticket.

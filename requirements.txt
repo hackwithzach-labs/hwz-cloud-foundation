@@ -8,6 +8,11 @@
 #
 # You need these when you start running the labs for real:
 
-Flask>=3.0.0        # every visual lab (ports 5108 to 5116)
+boto3>=1.34.0       # every scanner and detector that reads your AWS account
+Flask>=3.0.0        # every visual lab (ports 5108 to 5117)
+fastapi>=0.110      # module 02: the inference API you attack
+uvicorn>=0.29       # module 02: runs that API
+httpx>=0.27.0       # module 02: fires the attacks at it
 PyJWT>=2.8.0        # module 02 live attacks: minting tokens for the API
+pypdf>=4.0.0        # modules 04 and 08: reading the poisoned .pdf ticket
 python-hcl2>=4.3.0  # tools/tflint.py: offline Terraform linting

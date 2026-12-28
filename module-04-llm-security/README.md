@@ -19,8 +19,12 @@ TEACH.md HARDEN.md HOMEWORK.md LESSON.md   the chapter, the control map, the wor
 
 ## The loop
 
+Run every command from this module's folder. The quotes around the var-file
+argument matter in PowerShell. On Windows, type `python` if `python3` is not found.
+
 ```
-terraform apply -var-file=baseline.tfvars   # deploy naked
+terraform -chdir=foundation init              # first time only
+terraform -chdir=foundation apply "-var-file=baseline.tfvars"   # deploy naked
 python3 scan/scan.py                         # 5 gaps
 python3 attack/inject.py                      # 6/6 injections succeed
 python3 fix/fix.py                            # harden (runs the hardened apply for you)
@@ -33,37 +37,46 @@ Tear down at the end of the session with the same tfvars you last applied. The
 web ACL bills until you do. After the hardened apply, or `fix/fix.py`, that is:
 
 ```
-cd foundation
-terraform destroy -var-file=hardened.tfvars
+terraform -chdir=foundation destroy "-var-file=hardened.tfvars"
+aws wafv2 list-web-acls --scope REGIONAL --query "WebACLs[].Name" --output text
 ```
+
+The second command must not list an `hwz` web ACL. One left behind bills monthly.
+
+## What gets hardened, and where
+
+See **HARDEN.md** for the full control-by-control map. In short: the WAF stops
+SQL injection and XSS at the edge once it is attached to your API; the input
+guardrail stops direct injection and indirect injection hidden in ingested
+content; the output guardrail stops secrets and PII leaving the model; the bound
+tool refuses cross-account actions; every attack attempt is logged to
+`attack/attempts.log`.
 
 ## What the scanner reads, and what PASS means
 
 `scan/scan.py` prints where each answer came from.
 
-- **AWS**: read from your account with your own credentials. The web ACL, its managed rules and its rate rule.
-- **LAB**: The input guardrail, output guardrail and data boundary. No AWS API can show these, so the scanner reads the flag from the
-  local file your last `terraform apply` wrote. It does not test them, and it
-  does not mean a guard is wrapped around your own app.
+- **AWS**: read from your account with your own credentials. The web ACL, its
+  managed groups and its rate rule, and whether they block or only count.
+- **LAB**: the input guardrail, the output guardrail and the data boundary. No
+  AWS API can show these, so the scanner takes the flag from your last
+  `terraform apply` and runs `guard.py` against this module's own attacks. PASS
+  means the flag is on and the lab's guard holds. It does not mean a guard is
+  wrapped around your own app: that part is yours to build.
 
 Exit codes: 0 PASS, 1 gaps, 2 **INCOMPLETE**. INCOMPLETE means something could not
-be checked: nothing deployed, wrong `--project` or `--region`, no credentials, or a
-file that no longer matches the stack. It is never a pass.
+be checked: nothing deployed, wrong `--project` or `--region`, no credentials, a
+permission denied, or a posture file that no longer matches the stack. It is
+never a pass, and the line next to each control says what to do.
 
 `fix/fix.py` runs the hardened `terraform apply` on the stack you have up, after
 Terraform's own yes or no question. With nothing deployed it changes nothing and
 says so.
 
-In this module that apply creates a WAF web ACL, and **the web ACL bills for as
-long as it is up**. Run `terraform destroy` at the end of the session.
-
-## What gets hardened, and where
-
-See **HARDEN.md** for the full control-by-control map. In short: the WAF stops
-command injection and XSS at the edge; the input guardrail stops direct injection
-and indirect injection hidden in ingested content; the output guardrail stops
-secrets and PII leaving the model; the bound tool refuses cross-account actions;
-every block is logged into the Chapter 10 SOC.
+The lab creates the web ACL but no load balancer or API Gateway, so the ACL is
+attached to nothing and filters no traffic. The scanner prints a NOTE saying so.
+To put it in front of something you own, add
+`"-var=api_resource_arn=ARN_OF_YOUR_ALB_OR_API_STAGE"` to the apply.
 
 ## Indirect injection
 

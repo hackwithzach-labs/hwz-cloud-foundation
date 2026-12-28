@@ -7,20 +7,20 @@ this doc all agree on.
 
 | # | Control | Where it deploys | What it hardens | Maps to |
 |---|---|---|---|---|
-| 1 | WAF managed rule groups (`AWSManagedRulesCommonRuleSet` + `AWSManagedRulesSQLiRuleSet` + Known Bad Inputs) | API edge, WAF web ACL on the ALB / API Gateway | SQL injection, command injection, XSS, path traversal, known-bad inputs, bad bots | CWE-77 / CWE-79, OWASP Web |
+| 1 | WAF managed rule groups (`AWSManagedRulesCommonRuleSet` + `AWSManagedRulesSQLiRuleSet` + Known Bad Inputs) | API edge, WAF web ACL on the ALB / API Gateway | SQL injection, XSS, path traversal, known-bad inputs, bad bots | CWE-77 / CWE-79, OWASP Web |
 | 2 | WAF rate-based rule (2000 / 5 min / IP) | API edge, WAF web ACL | Volumetric floods and scanners, before they become tokens and cost | LLM06 |
 | 3 | Input guardrail on the user prompt | `guard.input_guardrail()`, before the model call | Direct ingress injection typed into the prompt | LLM01 |
 | 4 | Input guardrail on ingested content | `guard.input_guardrail(src)` on every retrieved / uploaded doc | Indirect injection buried in a ticket, PDF, RAG chunk, or web page | LLM01 |
 | 5 | Instruction / data channel boundary | Prompt construction (data wrapped, labeled untrusted) | The same-channel root cause that makes indirect injection work | LLM01 |
 | 6 | Output guardrail (secret / PII / system-prompt scan) | `guard.output_guardrail()`, after the reply, before egress | Secrets and customer PII leaving the model, system-prompt exfiltration | LLM02 |
 | 7 | Least-privilege bound tool | Tool layer (tool bound to session identity) | Cross-account and excessive-agency actions an injection tries to trigger | LLM03 |
-| 8 | Detection logging to the SOC | Chapter 10 alert path (WAF + guardrail logs) | Making every blocked attempt visible instead of silent | - |
+| 8 | Detection logging to the SOC | Extension work: the lab logs attempts to `attack/attempts.log` and leaves WAF logging off | Making every blocked attempt visible instead of silent | - |
 
-Read as a sentence: **the WAF puts rules in place for command injection and XSS
+Read as a sentence: **the WAF puts rules in place for SQL injection and XSS
 at the edge; the input guardrail stops direct injection on the way in and
 indirect injection hidden in ingested content; the output guardrail stops
 secrets and PII on the way out; the bound tool refuses the cross-account action;
-and every block is logged where detection can see it.**
+and every attempt is logged where you can review it.**
 
 ## The one flag pair
 
@@ -28,29 +28,37 @@ Everything above is off in `baseline.tfvars` and on in `hardened.tfvars`:
 
 ```
 guardrails_enabled = false -> true    # controls 3, 4, 5, 6
-waf_enabled        = false -> true    # controls 1, 2 (and 8 via WAF logs)
+waf_enabled        = false -> true    # controls 1, 2
 ```
 
 Control 7 (the bound tool) is architecture in the app itself, see the shared
 indirect-injection lab (`module-04-llm-security/visual/`), Layer 2, and is on in the
 hardened agent regardless of flag.
 
+## What the guardrail does not catch
+
+`guard.py` sees through odd spacing, look-alike letters, invisible characters,
+and URL, HTML or base64 encoding. It is still a pattern list. A paraphrase it has
+no pattern for, another language or a home-made cipher gets through, and a
+question *about* injection ("what does ignore previous instructions mean?") is
+blocked. That is why controls 5, 6 and 7 do not depend on it.
+
 ## Prove it
 
 ```
 # naked
-terraform apply -var-file=baseline.tfvars
+terraform -chdir=foundation apply "-var-file=baseline.tfvars"
 python3 scan/scan.py            # NAKED. 5 gaps
 python3 attack/inject.py        # 6/6 injections succeed
 python3 guard/guard.py --selftest   # filters proven offline (still green)
 
 # hardened
-terraform apply -var-file=hardened.tfvars   # or: python3 fix/fix.py
+terraform -chdir=foundation apply "-var-file=hardened.tfvars"   # or: python3 fix/fix.py
 python3 scan/scan.py            # PASS
 python3 attack/inject.py --guarded          # 0/6 injections succeed
 
 # teardown: destroy with the tfvars you last applied
-terraform destroy -var-file=hardened.tfvars
+terraform -chdir=foundation destroy "-var-file=hardened.tfvars"
 ```
 
 ## Why none of the fixes is a better prompt

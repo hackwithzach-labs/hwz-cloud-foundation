@@ -135,3 +135,20 @@ to five more controls. Each new rule has a bad fixture and a benign fixture in
 the self-test, so the gate still proves it fires on its bug and on nothing else.
 The counts on screen come from running the scanner, never from a number typed by
 hand.
+
+## 13. The scanner reads the app, and says when it could not (Dec 2026)
+
+`appscan` used to read one file and look for words. It said PASS for an app
+whose SQL had moved into `db.py`, for a query built with `+` instead of an
+f-string, and for a firewall that was imported but no longer wired in. It now
+follows your own imports and templates, treats every way of joining a string the
+same, and counts a control only when it is called. What it cannot read gets
+INCOMPLETE and exit 2, never PASS. It still reads shape, not intent: a validator
+that validates nothing passes, so a clean scan is where the review starts.
+
+## 14. The weak store answers you, not other websites (Dec 2026)
+
+Loopback keeps your network out. It does not keep a web page out, and this store
+passes a GET request to a shell. `run_local.py` and the console refuse requests
+that carry `Sec-Fetch-Site: cross-site`, a foreign Origin or Referer, or another
+Host name. `weak/app.py` hands over to `run_local.py` when started directly.

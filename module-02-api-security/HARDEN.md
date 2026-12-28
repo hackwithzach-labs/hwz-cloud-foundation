@@ -6,6 +6,7 @@ to remember to write. The weak app and the hardened app are the same code; the
 weakness was a flag in `app/config.py`, not a missing function.
 
 Run hardened: `HWZ_PROFILE=hardened uvicorn app.main:app`
+On Windows PowerShell: `$env:HWZ_PROFILE="hardened"`, then `python -m uvicorn app.main:app`
 
 ## 1. Audience-bound token verification
 
@@ -52,8 +53,8 @@ starve every other user.
 Flag: `structured_audit`
 
 Baseline prints an unparseable string with no useful fields. Hardened writes one
-JSON line per request with token id, audience, prompt length, tokens, cost, and
-outcome.
+JSON line per request with token id, status and outcome, plus audience, prompt
+length, tokens and cost when the model was called. Refused requests get a line too.
 
 Why it matters: detection is half the job. The weak log cannot answer "who ran
 up this cost" or "was this request served". The structured line can, and it is

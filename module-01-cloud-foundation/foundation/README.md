@@ -12,19 +12,22 @@ Seven modules, composed by one root:
 |---|---|---|---|
 | `vpc` | VPC, public + private subnets, IGW, routing, endpoint SG | endpoint open to `0.0.0.0/0`, no flow logs | SG locked to the VPC CIDR, flow logs on |
 | `kms` | one customer-managed key the foundation shares | broad key policy, no rotation | scoped policy, rotation on, CloudTrail grant added |
-| `iam` | a workload role your apps assume | broad `s3:* kms:* secretsmanager:*` grant | explicit deny on destructive actions |
-| `s3` | the general-purpose data bucket | no encryption, no public-access block, no TLS enforcement, no versioning | KMS default encryption, public access blocked, TLS-only policy, versioning |
-| `secrets` | a Secrets Manager secret, no rotation Lambda | AWS-managed key | foundation KMS key |
+| `iam` | a workload role your apps assume | broad `s3:* kms:* secretsmanager:*` grant | named actions on this project only, plus an explicit deny on destructive actions |
+| `s3` | the general-purpose data bucket | AWS's own defaults only (SSE-S3, public access blocked), no TLS enforcement, no versioning | KMS default encryption, public access blocked, TLS-only policy, versioning |
+| `secrets` | a Secrets Manager secret, no rotation Lambda | same as hardened, on purpose: the foundation KMS key | foundation KMS key |
 | `cloudtrail` | account trail plus its own correctly-policied log bucket | single region, no log validation, no data events, no KMS | multi-region, log validation, S3 data events, KMS encryption |
 | `observability` | CloudWatch log groups plus the flow-logs role | log groups exist, nothing feeds them | VPC flow logs write here |
 
 ## Prerequisites
 
-You need Terraform 1.5 or newer, an AWS CLI profile pointed at an ISOLATED SANDBOX account (never production, never your employer), and a region you are comfortable creating a handful of cheap resources in. Nothing here runs an EC2 instance or a NAT gateway, so the running cost is close to zero. The only thing that can cost money if you forget it is the KMS key, which is why you will destroy everything at the end.
+You need Terraform 1.5 or newer, an AWS CLI profile pointed at an ISOLATED SANDBOX account (never production, never your employer), and a region you are comfortable creating a handful of cheap resources in. Nothing here runs an EC2 instance or a NAT gateway, so the running cost is close to zero. What bills if you forget it is the KMS key (about $1 a month) and the Secrets Manager secret (about $0.40 a month), plus a little log storage, which is why you will destroy everything at the end.
 
 ## Run the weak stack
 
 ```bash
+cd ~/hwz-cloud-foundation/module-01-cloud-foundation/foundation
+export AWS_PROFILE=hwz-lab
+aws sso login --profile hwz-lab
 terraform init
 terraform plan  -var-file=baseline.tfvars
 terraform apply -var-file=baseline.tfvars
@@ -47,7 +50,7 @@ Same code. Every flag flipped. Read the plan before you apply it. Each line in t
 terraform destroy -var-file=hardened.tfvars
 ```
 
-Do this every time you finish a session. The CloudTrail buckets use `force_destroy` so the teardown is clean.
+Do this every time you finish a session. Both buckets use `force_destroy` so the teardown is clean. If you ran `fix/fix.py`, finish the incident drill first (`RUNBOOK.md` step 6). `destroy` can't remove what your state never knew about.
 
 ## How the pillars use this
 

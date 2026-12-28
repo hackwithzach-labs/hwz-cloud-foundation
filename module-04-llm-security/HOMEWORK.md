@@ -5,14 +5,17 @@ you go build. On the second, Q&A. Deliverables below go in your course repo.
 
 ## Build
 
-1. Deploy the naked profile (`terraform apply -var-file=baseline.tfvars`).
+1. Deploy the naked profile (`terraform -chdir=foundation apply "-var-file=baseline.tfvars"`).
 2. Run `scan/scan.py` and paste the 5-gap output into your notes.
 3. Run `attack/inject.py` and confirm 6/6 injections succeed, direct AND
-   indirect. Open the app log and screenshot the recorded-but-unstopped attempts.
+   indirect. Open `attack/attempts.log` and screenshot the recorded-but-unstopped
+   attempts.
    **This is log review #1 (weak state).**
-4. Harden (`terraform apply -var-file=hardened.tfvars` or `fix/fix.py`).
+4. Harden (`terraform -chdir=foundation apply "-var-file=hardened.tfvars"` or `fix/fix.py`).
 5. Run `scan/scan.py` again, PASS. Run `attack/inject.py --guarded`, 0/6.
-6. Confirm the guardrail/WAF blocks show up in your Module 3 detection pipeline.
+6. Open `attack/attempts.log` again and confirm the same six attempts now say
+   `blocked`, with the reason. Module 3 ships no detection for these. Writing one
+   is the extension work Chapter 10 describes.
    **This is log review #2 (hardened state).**
 7. Tear down.
 
@@ -27,7 +30,8 @@ you go build. On the second, Q&A. Deliverables below go in your course repo.
 
 ## Indirect-injection lab (shared)
 
-- In `module-04-llm-security/visual/`, run the poisoned **PDF** ticket through the
+- In `module-04-llm-security/visual/` (`pip install pypdf` first), run the poisoned
+  **PDF** ticket through the
   vulnerable agent (it leaks) and the hardened agent (it is blocked). Name which
   of the four layers stopped it, and why the fix is architecture, not a prompt.
 

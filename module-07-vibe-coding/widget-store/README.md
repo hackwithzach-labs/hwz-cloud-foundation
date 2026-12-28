@@ -20,8 +20,13 @@ cloned the repo somewhere else):
 
 ```powershell
 cd $HOME\hwz-cloud-foundation\module-07-vibe-coding\widget-store
-.\start-lab.ps1
+powershell -ExecutionPolicy RemoteSigned -File .\start-lab.ps1
 ```
+
+`-ExecutionPolicy` applies to that one run. Without it, a Windows machine that
+has never run a script answers "running scripts is disabled on this system".
+If you downloaded the repo as a ZIP instead of cloning it, run
+`Unblock-File .\start-lab.ps1` first.
 
 Mac or Linux:
 
@@ -38,8 +43,8 @@ row says UP, open:
 - <http://127.0.0.1:5117> the code, the prompt and the live scan, side by side
 - <http://127.0.0.1:5117/attack> the live store, with a button for each attack
 
-`.\start-lab.ps1 -Status` (or `bash start-lab.sh --status`) shows what is up.
-`.\start-lab.ps1 -Stop` (or `bash start-lab.sh --stop`) stops only what it started.
+Add `-Status` to the same line (or `bash start-lab.sh --status`) to see what is
+up, and `-Stop` (or `bash start-lab.sh --stop`) to stop only what it started.
 
 Scan from the terminal any time:
 
@@ -54,9 +59,8 @@ python appscan/appscan.py hardened/app.py   # PASS, exits 0
 the assistant wrote, and the scanner is meant to find it. Run as written, it
 would put an injectable store with plaintext passwords on every network your
 laptop joins. So the launchers start it through `run_local.py`, which imports
-the same app and serves it on 127.0.0.1 only. If you run `python weak/app.py`
-directly, it hands over to `run_local.py`, so that way is local only too. That
-handover is the one part of the file the assistant did not write.
+the same app and serves it on 127.0.0.1 only. `python weak/app.py` hands over to
+`run_local.py` too, so there is no way to start it exposed by accident.
 
 `run_local.py` also refuses requests that another website sends. A page open in
 your browser can reach 127.0.0.1, and the weak store hands a request to a shell.
@@ -67,7 +71,9 @@ the lab when you finish.
 
 The code and the scan are one half. The other half is the running store, and
 the console links straight to it. `start-lab.ps1` or `start-lab.sh` already
-started all four processes. To start one by hand, use `run_local.py`:
+started all four processes. To start one by hand, use `run_local.py` with the
+lab's own Python, `.venv\Scripts\python` on Windows or `.venv/bin/python` on Mac
+(plain `python` has no Flask unless you installed it):
 
 ```
 python run_local.py weak       # port 5200, 127.0.0.1 only
@@ -117,6 +123,8 @@ key it tells you about on boot. In production neither shortcut exists.
 | The hardened storefront (`hardened/app.py`) | 5201 |
 | The hardened admin service (`hardened/admin.py`) | 5202 |
 
+The walkthrough PDF in `dist/` still prints 5115 for the console. It is 5117.
+
 The console is on 5117, not 5115: the capstone lab owns 5115 and the pre-deploy
 gate owns 5114, and all of them have to run side by side on a demo day. The admin console on 5202 is a separate service on purpose: that
 separation is one of the controls.
@@ -162,12 +170,12 @@ widget-store/
     waf.py                the application firewall (OWASP + prompt injection)
     guardrails.py         input validation, output encoding, the assistant's role
     audit.py              the structured audit log
-  appscan/appscan.py      the gate: reads source, exits non-zero on a HIGH
+  appscan/appscan.py      the gate: reads the app, exits non-zero on a HIGH
   tests/test_waf.py       proves the firewall passes real browsers and blocks real injection
   visual/app.py           the teaching console and the live bench
 ```
 
-Run the firewall tests from the widget-store folder:
+Run the firewall tests from the widget-store folder, with the lab's own Python:
 
 ```
 python -m unittest discover -s tests -v
@@ -200,6 +208,12 @@ a failing test does and never reaches a server:
 # in CI, before anything deploys
 python3 appscan/appscan.py weak/app.py || exit 1
 ```
+
+It reads the file you name and every file of yours that file imports, so moving
+the SQL into `db.py` does not hide it. Give it a folder to read a whole app.
+Exit 2 and the word INCOMPLETE mean it had nothing to judge or could not read
+part of the app: a wrong path, an empty folder, a file with a syntax error, an
+app that is not Flask. That is never a pass, and `|| exit 1` stops on it too.
 
 `--selftest` runs the bad fixtures, the benign fixtures and one prose-only
 fixture. The prose fixture is a clean file whose comments mention every bug by

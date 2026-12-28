@@ -283,13 +283,16 @@ def finish(gaps: list, snap: dict, checks, fields: dict, pass_line: str) -> int:
         print(f"NAKED. {len(gaps)} gap(s):\n")
         for g in gaps:
             print(f"  [{g['severity']:<6}] {g['check']:<18} {g['message']}")
+        print("\nFix it in Terraform: terraform apply. A gap that stays was made outside your code.")
+        print("python3 ../tools/drift.py names it and brings it back in.")
     elif unread:
         print(f"INCOMPLETE. {len(unread)} of {len(checks)} controls could not be checked. "
               "This is not a PASS.")
     else:
         print(pass_line)
     print("\nWhat this rests on (AWS = read from your account, "
-          "LAB = the flag in a local file Terraform wrote, not AWS):")
+          "LAB = your Terraform flag, read from a local file and not from AWS, plus "
+          "this module's own attacks. Your own app is not tested by this scan):")
     for key, *_ in checks:
         where, text = snap.get("evidence", {}).get(fields[key], ("-", "no evidence recorded"))
         state = {True: "ok", False: "GAP", None: "NOT CHECKED"}[snap.get(fields[key], False)]

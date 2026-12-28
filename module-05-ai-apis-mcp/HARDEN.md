@@ -31,17 +31,24 @@ egress_locked      = false -> true   # control 4
 toolcall_guardrail = false -> true   # control 6 (and 7 via its logs)
 ```
 
+## What the guardrail does not catch
+
+`toolguard.py` parses every address form, so `2852039166`, `0xa9fea9fe` and
+`[::ffff:a9fe:a9fe]` are all refused as 169.254.169.254. It reads the argument
+and nothing more: a public name that resolves or redirects to an internal address
+looks harmless to it. Only the network can stop that, which is control 4.
+
 ## Prove it
 
 ```
 # unlocked
-terraform apply -var-file=baseline.tfvars
+terraform -chdir=foundation apply "-var-file=baseline.tfvars"
 python3 scan/scan.py                 # NAKED. 5 gaps
 python3 attack/toolattack.py         # 5/5 tool abuses succeed
 python3 guard/toolguard.py --selftest    # filters proven offline (green)
 
 # locked
-terraform apply -var-file=hardened.tfvars    # or: python3 fix/fix.py
+terraform -chdir=foundation apply "-var-file=hardened.tfvars"    # or: python3 fix/fix.py
 python3 scan/scan.py                 # PASS
 python3 attack/toolattack.py --guarded       # 0/5, each dies at a different lock
 ```

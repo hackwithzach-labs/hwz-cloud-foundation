@@ -12,6 +12,11 @@ the exact AWS API call it makes and a comment saying which finding it closes and
 why the fix works. Nothing here is magic. It is the same API calls you would make
 by hand in an incident, written down so you can run them repeatably.
 
+This is the INCIDENT path. It changes AWS and leaves your Terraform behind, and
+that gap is drift. The incident is over when your code matches AWS again, not
+when the scan passes. RUNBOOK.md step 3 has the drill, and ../tools/drift.py
+says IN SYNC when it is done. For planned work, change the code and apply it.
+
 Safety:
   - Default mode is DRY RUN. It prints the plan and touches nothing.
   - --commit actually calls AWS. Use it only in your sandbox account.
@@ -55,7 +60,7 @@ LIVE_FIXES = {
     "vpc.flow_logs",
     "iam.wildcard_allow", "iam.destructive_deny",
     "kms.rotation",
-    "cloudtrail.multi_region", "cloudtrail.log_validation",
+    "cloudtrail.logging", "cloudtrail.multi_region", "cloudtrail.log_validation",
     "cloudtrail.data_events", "cloudtrail.kms_encrypted",
 }
 
@@ -65,41 +70,43 @@ def plan(snapshot):
 
     for b in snapshot.get("s3_buckets", []):
         n = b["name"]
-        if not b.get("default_encryption"):
+        if scan.off(b, "default_encryption"):
             actions.append(("s3.encryption", "s3", n, "Enable default KMS encryption (PutBucketEncryption)"))
-        if not b.get("block_public_access"):
+        if scan.off(b, "block_public_access"):
             actions.append(("s3.public_access", "s3", n, "Enable Block Public Access (PutPublicAccessBlock)"))
-        if not b.get("tls_only_policy"):
+        if scan.off(b, "tls_only_policy"):
             actions.append(("s3.tls_only", "s3", n, "Merge TLS-only deny into bucket policy (GetBucketPolicy + PutBucketPolicy)"))
-        if not b.get("versioning"):
+        if scan.off(b, "versioning"):
             actions.append(("s3.versioning", "s3", n, "Enable versioning (PutBucketVersioning)"))
 
     for sg in snapshot.get("security_groups", []):
         for r in sg.get("ingress", []):
-            if r.get("cidr") == "0.0.0.0/0":
+            if scan.is_world(r.get("cidr")):
                 actions.append(("sg.world_ingress", "sg", sg["id"], f"Revoke world-open ingress on port {r.get('port')} (RevokeSecurityGroupIngress)"))
 
     for v in snapshot.get("vpcs", []):
-        if not v.get("flow_logs"):
+        if scan.off(v, "flow_logs"):
             actions.append(("vpc.flow_logs", "vpc", v["id"], "Enable VPC flow logs to CloudWatch (CreateFlowLogs)"))
 
     for role in snapshot.get("iam_roles", []):
         if role.get("has_wildcard_allow"):
             actions.append(("iam.wildcard_allow", "iam", role["name"], "Replace wildcard allow with least-privilege policy (PutRolePolicy)"))
-        if not role.get("has_destructive_deny"):
+        if scan.off(role, "has_destructive_deny"):
             actions.append(("iam.destructive_deny", "iam", role["name"], "Attach explicit deny on destructive actions (PutRolePolicy)"))
 
     for k in snapshot.get("kms_keys", []):
-        if not k.get("rotation"):
+        if scan.off(k, "rotation"):
             actions.append(("kms.rotation", "kms", k["id"], "Enable annual key rotation (EnableKeyRotation)"))
 
     for t in snapshot.get("cloudtrails", []):
         n = t["name"]
+        if t.get("logging") is False:
+            actions.append(("cloudtrail.logging", "cloudtrail", n, "Switch the trail back on (StartLogging)"))
         if not t.get("multi_region"):
             actions.append(("cloudtrail.multi_region", "cloudtrail", n, "Make trail multi-region (UpdateTrail)"))
         if not t.get("log_file_validation"):
             actions.append(("cloudtrail.log_validation", "cloudtrail", n, "Enable log file validation (UpdateTrail)"))
-        if not t.get("data_events"):
+        if scan.off(t, "data_events"):
             actions.append(("cloudtrail.data_events", "cloudtrail", n, "Record S3 data events (PutEventSelectors)"))
         if not t.get("kms_encrypted"):
             actions.append(("cloudtrail.kms_encrypted", "cloudtrail", n, "Grant CloudTrail on the key, then encrypt trail logs (PutKeyPolicy + UpdateTrail)"))
@@ -123,7 +130,7 @@ def snapshot_after_fix(snapshot):
     if can("sg.world_ingress"):
         for sg in s.get("security_groups", []):
             for r in sg.get("ingress", []):
-                if r.get("cidr") == "0.0.0.0/0":
+                if scan.is_world(r.get("cidr")):
                     r["cidr"] = "10.20.0.0/16"  # scope to the VPC, not the world
     for v in s.get("vpcs", []):
         if can("vpc.flow_logs"): v["flow_logs"] = True
@@ -133,6 +140,7 @@ def snapshot_after_fix(snapshot):
     for k in s.get("kms_keys", []):
         if can("kms.rotation"): k["rotation"] = True
     for t in s.get("cloudtrails", []):
+        if can("cloudtrail.logging") and "logging" in t: t["logging"] = True
         if can("cloudtrail.multi_region"):  t["multi_region"] = True
         if can("cloudtrail.log_validation"): t["log_file_validation"] = True
         if can("cloudtrail.data_events"):   t["data_events"] = True
@@ -158,13 +166,18 @@ def _merge_tls_statement(s3, bucket, bucket_arn):
             "Condition": {"Bool": {"aws:SecureTransport": "false"}}}
     try:
         doc = json.loads(s3.get_bucket_policy(Bucket=bucket)["Policy"])
-    except Exception:
+    except s3.exceptions.ClientError as exc:
+        # Only a bucket with no policy starts from empty. If AWS refused the read,
+        # stop: writing now would erase a policy we never saw.
+        if exc.response["Error"]["Code"] != "NoSuchBucketPolicy":
+            raise
         doc = {"Version": "2012-10-17", "Statement": []}
     statements = doc.get("Statement", [])
-    if any(x.get("Sid") == "DenyInsecureTransport" for x in statements):
+    if scan.denies_plaintext(doc, bucket):
         return  # idempotent: already merged
-    statements.append(stmt)
-    doc["Statement"] = statements
+    # A statement with our Sid that does not do the job gets replaced, not kept.
+    doc["Statement"] = [x for x in scan.as_list(statements)
+                        if x.get("Sid") != "DenyInsecureTransport"] + [stmt]
     s3.put_bucket_policy(Bucket=bucket, Policy=json.dumps(doc))
 
 
@@ -250,22 +263,44 @@ def _replace_wildcard_policies(iam, role_name, name_prefix, region, account_id):
     return replaced
 
 
-def apply_live(snapshot, project, region, kms_key_arn, name_prefix=None):
+def _deny_name(role_name, name_prefix):
+    """The name foundation/modules/iam and modules/observability give this policy."""
+    return f"{role_name}-deny" if role_name == f"{name_prefix}-flowlogs" else f"{name_prefix}-deny-destructive"
+
+
+def _detach_wildcard_policies(iam, role_name, names, name_prefix, region, account_id):
+    """The same fix for a wildcard that arrived as an attached managed policy.
+
+    An AWS managed policy can't be edited and one of yours may be shared with
+    other roles, so it is detached from this role, not rewritten. The scoped
+    grant goes on first, so the workload is never left with nothing."""
+    iam.put_role_policy(RoleName=role_name, PolicyName=f"{name_prefix}-workload-grant",
+                        PolicyDocument=json.dumps(least_privilege_policy(name_prefix, region, account_id)))
+    gone = []
+    for page in iam.get_paginator("list_attached_role_policies").paginate(RoleName=role_name):
+        for att in page["AttachedPolicies"]:
+            if att["PolicyName"] in names:
+                iam.detach_role_policy(RoleName=role_name, PolicyArn=att["PolicyArn"])
+                gone.append(att["PolicyName"])
+    return gone
+
+
+def apply_live(snapshot, project, region, kms_key_arn, name_prefix=None, done=None):
     import boto3
     s3 = boto3.client("s3", region_name=region)
     ec2 = boto3.client("ec2", region_name=region)
-    iam = boto3.client("iam")
+    iam = boto3.client("iam", region_name=region)
     kms = boto3.client("kms", region_name=region)
     ct = boto3.client("cloudtrail", region_name=region)
-    acct = boto3.client("sts").get_caller_identity()["Account"]
+    acct = boto3.client("sts", region_name=region).get_caller_identity()["Account"]
     # Terraform names every resource "<project>-lab-...", so that is the default.
     # Override with --name-prefix if you changed name_prefix in your tfvars.
     name_prefix = name_prefix or f"{project}-lab"
-    done = []
+    done = [] if done is None else done      # the caller sees what changed even if a call fails
 
     for b in snapshot.get("s3_buckets", []):
         n = b["name"]; arn = f"arn:aws:s3:::{n}"
-        if not b.get("default_encryption"):
+        if scan.off(b, "default_encryption"):
             # Default encryption: every new object is encrypted with our KMS key.
             enc = {"SSEAlgorithm": "aws:kms"}
             if kms_key_arn:
@@ -273,33 +308,38 @@ def apply_live(snapshot, project, region, kms_key_arn, name_prefix=None):
             s3.put_bucket_encryption(Bucket=n, ServerSideEncryptionConfiguration={
                 "Rules": [{"ApplyServerSideEncryptionByDefault": enc, "BucketKeyEnabled": True}]})
             done.append(f"s3 {n}: default encryption on")
-        if not b.get("block_public_access"):
+        if scan.off(b, "block_public_access"):
             # Block Public Access: a hard stop so no ACL or policy can expose it.
             s3.put_public_access_block(Bucket=n, PublicAccessBlockConfiguration={
                 "BlockPublicAcls": True, "IgnorePublicAcls": True,
                 "BlockPublicPolicy": True, "RestrictPublicBuckets": True})
             done.append(f"s3 {n}: public access blocked")
-        if not b.get("tls_only_policy"):
+        if scan.off(b, "tls_only_policy"):
             _merge_tls_statement(s3, n, arn)
             done.append(f"s3 {n}: TLS-only statement merged into bucket policy")
-        if not b.get("versioning"):
+        if scan.off(b, "versioning"):
             s3.put_bucket_versioning(Bucket=n, VersioningConfiguration={"Status": "Enabled"})
             done.append(f"s3 {n}: versioning on")
 
     for sg in snapshot.get("security_groups", []):
         for r in sg.get("ingress", []):
-            if r.get("cidr") == "0.0.0.0/0":
-                # Revoke the world-open rule. Re-add scoped to the VPC if a port is known.
-                port = r.get("port")
-                perm = {"IpProtocol": "tcp", "FromPort": port, "ToPort": port,
-                        "IpRanges": [{"CidrIp": "0.0.0.0/0"}]}
+            if scan.is_world(r.get("cidr")):
+                # Revoke exactly the rule AWS has: same protocol, same ports, same
+                # range. A rule that differs in any of them is a different rule.
+                cidr, port = r["cidr"], r.get("port")
+                perm = {"IpProtocol": r.get("protocol", "tcp")}
+                if perm["IpProtocol"] != "-1":
+                    perm.update(FromPort=r.get("from", port), ToPort=r.get("to", port))
+                perm.update({"Ipv6Ranges": [{"CidrIpv6": cidr}]} if ":" in cidr else
+                            {"IpRanges": [{"CidrIp": cidr}]})
                 ec2.revoke_security_group_ingress(GroupId=sg["id"], IpPermissions=[perm])
-                done.append(f"sg {sg['id']}: revoked 0.0.0.0/0 on {port}")
+                done.append(f"sg {sg['id']}: revoked {cidr} on {port}")
 
     for v in snapshot.get("vpcs", []):
-        if not v.get("flow_logs"):
+        if scan.off(v, "flow_logs"):
             # Flow logs need a log group and a role. The foundation already made
-            # both, named by convention, so we reference them.
+            # both, named by convention, so we reference them. The group goes in as an
+            # ARN, the way the hardened Terraform writes it, so the import matches.
             logs = boto3.client("logs", region_name=region)
             lg = f"/{name_prefix}/vpc-flow"
             try:
@@ -307,27 +347,39 @@ def apply_live(snapshot, project, region, kms_key_arn, name_prefix=None):
             except logs.exceptions.ResourceAlreadyExistsException:
                 pass
             role_arn = f"arn:aws:iam::{acct}:role/{name_prefix}-flowlogs"
-            ec2.create_flow_logs(ResourceIds=[v["id"]], ResourceType="VPC",
+            got = ec2.create_flow_logs(ResourceIds=[v["id"]], ResourceType="VPC",
                                  TrafficType="ALL", LogDestinationType="cloud-watch-logs",
-                                 LogGroupName=lg, DeliverLogsPermissionArn=role_arn)
-            done.append(f"vpc {v['id']}: flow logs on")
+                                 LogDestination=f"arn:aws:logs:{region}:{acct}:log-group:{lg}",
+                                 DeliverLogsPermissionArn=role_arn)
+            # This call answers 200 even when it created nothing. The reason is inside.
+            failed = got.get("Unsuccessful")
+            done.append(f"vpc {v['id']}: flow logs on" if not failed else
+                        f"vpc {v['id']}: NOT FIXED, {failed[0]['Error'].get('Message')}. A broken "
+                        "flow log is in the way. Run python3 ../tools/drift.py --adopt to remove it "
+                        "through Terraform, then run this again")
 
     for role in snapshot.get("iam_roles", []):
         if role.get("has_wildcard_allow"):
             # Swap the broad grant for the least-privilege one. See the helper
             # above for why this rewrites the policy instead of deleting it.
             names = _replace_wildcard_policies(iam, role["name"], name_prefix, region, acct)
+            attached = role.get("attached_wildcards")
+            if attached:
+                gone = _detach_wildcard_policies(iam, role["name"], attached, name_prefix, region, acct)
+                done.append(f"iam {role['name']}: detached {', '.join(gone)}, least privilege put in its place")
             if names:
                 done.append(f"iam {role['name']}: wildcard allow replaced with least privilege in {', '.join(names)}")
-            else:
+            elif not attached:
                 # The scan saw a wildcard and we did not. Say so rather than
                 # reporting a fix that did not happen: that is the exact failure
                 # this whole branch exists to correct.
-                done.append(f"iam {role['name']}: NO wildcard inline policy found to replace, check attached managed policies by hand")
-        if not role.get("has_destructive_deny"):
+                done.append(f"iam {role['name']}: NOT FIXED, no wildcard policy found to replace. Scan again")
+        if scan.off(role, "has_destructive_deny"):
             # Explicit deny wins over any allow. Fence off the actions that let a
             # compromised identity destroy evidence or data.
-            iam.put_role_policy(RoleName=role["name"], PolicyName="deny-destructive",
+            # Same policy name the hardened Terraform uses. Any other name would stay
+            # behind after you codify, as a policy no code describes.
+            iam.put_role_policy(RoleName=role["name"], PolicyName=_deny_name(role["name"], name_prefix),
                 PolicyDocument=json.dumps({"Version": "2012-10-17", "Statement": [{
                     "Sid": "DenyDestructive", "Effect": "Deny",
                     "Action": ["s3:DeleteBucket", "s3:PutBucketPolicy", "cloudtrail:StopLogging",
@@ -337,24 +389,30 @@ def apply_live(snapshot, project, region, kms_key_arn, name_prefix=None):
             done.append(f"iam {role['name']}: destructive-action deny attached")
 
     for k in snapshot.get("kms_keys", []):
-        if not k.get("rotation"):
+        if scan.off(k, "rotation"):
             kms.enable_key_rotation(KeyId=k["id"])
             done.append(f"kms {k['id']}: rotation on")
 
     for t in snapshot.get("cloudtrails", []):
         kw = {}
+        # A trail can only be changed from the region it was created in.
+        home = t.get("home_region", region)
+        ct = boto3.client("cloudtrail", region_name=home)
+        if t.get("logging") is False:
+            ct.start_logging(Name=t["name"])
+            done.append(f"cloudtrail {t['name']}: switched back on")
         if not t.get("multi_region"):
             kw["IsMultiRegionTrail"] = True
         if not t.get("log_file_validation"):
             kw["EnableLogFileValidation"] = True
         if not t.get("kms_encrypted") and kms_key_arn:
-            trail_arn = f"arn:aws:cloudtrail:{region}:{acct}:trail/{t['name']}"
+            trail_arn = f"arn:aws:cloudtrail:{home}:{acct}:trail/{t['name']}"
             _allow_cloudtrail_on_key(kms, kms_key_arn, trail_arn)
             kw["KmsKeyId"] = kms_key_arn
         if kw:
             ct.update_trail(Name=t["name"], **kw)
             done.append(f"cloudtrail {t['name']}: {', '.join(kw)}")
-        if not t.get("data_events"):
+        if scan.off(t, "data_events"):
             _record_s3_data_events(ct, t["name"])
             done.append(f"cloudtrail {t['name']}: S3 data events on")
     return done
@@ -547,13 +605,27 @@ def main():
         with open(a.snapshot) as fh:
             snap = json.load(fh)
     else:
-        snap = scan.collect_live(a.project, a.region)
+        try:
+            snap = scan.collect_live(a.project, a.region)
+        except Exception as exc:      # no credentials, expired login, no such region
+            print(f"NOTHING CHANGED. AWS could not be read: {type(exc).__name__}: {exc}")
+            sys.exit(2)
 
     actions = plan(snap)
+    by_hand = scan.run_checks(snapshot_after_fix(snap))
+    if by_hand:
+        print("This script can't fix these. They are yours to do:")
+        for sev, svc, res, msg in by_hand:
+            print(f"  [{sev:6}] {svc:11} {res:22} {msg}")
+        print()
+    for _, what in snap.get("unread", []):
+        print("NOT READ, AWS refused:", what)
     if not actions:
         missing = scan.not_checked(snap)
-        print("Nothing to fix in what was read. Not found for this project: "
-              + ", ".join(missing) if missing else "Nothing to fix. Already hardened.")
+        if missing:
+            print("Nothing to fix in what was read. Not found for this project: " + ", ".join(missing))
+        elif not by_hand and not snap.get("unread"):
+            print("Nothing to fix. Already hardened.")
         sys.exit(0)
 
     print(f"{len(actions)} remediation(s) planned:")
@@ -565,10 +637,21 @@ def main():
         sys.exit(0)
 
     print("\nApplying...")
-    done = apply_live(snap, a.project, a.region, a.kms_key_arn, a.name_prefix)
+    done, stopped = [], None
+    try:
+        apply_live(snap, a.project, a.region, a.kms_key_arn, a.name_prefix, done)
+    except Exception as exc:          # a refused call must not hide what already changed
+        stopped = exc
+    failed = [d for d in done if "NOT FIXED" in d]
     for d in done:
-        print("  fixed:", d)
-    print(f"\n{len(done)} change(s) applied. Now run: python3 scan/scan.py")
+        print("  " + d if d in failed else f"  fixed: {d}")
+    print(f"\n{len(done) - len(failed)} change(s) applied. Now run: python3 scan/scan.py")
+    print("The incident is not over yet. Your Terraform does not know about these changes.")
+    print("Bring it up to date next: python3 ../tools/drift.py --adopt")
+    if stopped:
+        print(f"STOPPED before the end. {type(stopped).__name__}: {stopped}")
+    if stopped or failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

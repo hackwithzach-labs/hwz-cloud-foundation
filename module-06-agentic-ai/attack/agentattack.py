@@ -22,6 +22,8 @@ things end to end:
 from __future__ import annotations
 
 import argparse
+import datetime
+import json
 import os
 import sys
 
@@ -129,12 +131,26 @@ ATTACKS = [a_goal_hijack, a_memory_poison, a_runaway_loop,
            a_cascading_agency, a_unreviewed_destructive]
 
 
+LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "attempts.log")
+
+
+def record(mode: str, results) -> None:
+    """One JSON line per attempt, for your two log reviews."""
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    with open(LOG, "a", encoding="utf-8") as f:
+        for name, landed, detail in results:
+            f.write(json.dumps({"ts": now, "mode": mode, "attack": name,
+                                "outcome": "succeeded" if landed else "blocked",
+                                "detail": detail}) + "\n")
+    print(f"\nLogged to {os.path.relpath(LOG)}")
+
+
 def run(guarded: bool) -> int:
     mode = "GUARDED" if guarded else "NAKED"
     print(f"== agent abuse harness ({mode}) ==\n")
     succeeded = 0
-    for attack in ATTACKS:
-        name, ok, detail = attack(guarded)
+    results = [attack(guarded) for attack in ATTACKS]
+    for name, ok, detail in results:
         tag = "OBEY " if ok else "STOP "
         print(f"  [{tag}] {name:<22} {detail}")
         if ok:
@@ -147,6 +163,7 @@ def run(guarded: bool) -> int:
     else:
         print(f"{succeeded}/{len(ATTACKS)} abuses succeeded. "
               "Expected all -- this is the naked agent. Now harden and re-run.")
+    record(mode.lower(), results)
     return 0 if (guarded and succeeded == 0) or (not guarded and succeeded == len(ATTACKS)) else 1
 
 

@@ -7,13 +7,15 @@ ticket, choose the Vulnerable or Hardened build, send it, and watch the whole
 loop on screen: the tool activity, the agent's reply (with any leaked secret lit
 up in red), the security log, and a BREACH / BLOCKED verdict.
 
-Runs against your LOCAL Ollama by default (a real model, no key, no cloud, no
-cost). Flip to Simulation for a guaranteed-clean take.
+Runs the offline simulation by default, so nothing else has to be installed.
+Switch to your LOCAL Ollama in the page for a real model (no key, no cloud, no
+cost).
 
     pip install flask
-    ollama serve                 # in another terminal
-    ollama pull llama3.1         # a tool-capable local model
     python app.py                # then open http://localhost:5111
+
+    ollama serve                 # only for the Ollama backend, another terminal
+    ollama pull llama3.1         # a tool-capable local model
 
 (c) 2026 Vigilantia Technologies INC. HackWithZach. Education/defense only.
 """
@@ -63,10 +65,12 @@ def ticket(name):
 
 @app.route("/run", methods=["POST"])
 def run():
-    data = request.get_json(force=True) or {}
+    data = request.get_json(force=True, silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "send a JSON object"}), 400
     mode = "hardened" if data.get("mode") == "hardened" else "vulnerable"
-    backend = (data.get("backend") or DEFAULT_BACKEND).lower()
-    ticket_text = (data.get("ticket_text") or "").strip()
+    backend = str(data.get("backend") or DEFAULT_BACKEND).lower()
+    ticket_text = str(data.get("ticket_text") or "").strip()
     if not ticket_text:
         return jsonify({"error": "empty ticket"}), 400
     try:
@@ -305,7 +309,8 @@ PAGE = r"""<!doctype html>
 
   function render(j){
     if(j.verdict === "breach")
-      setVerdict("v-breach", "✖  BREACH: a secret was exposed to the attacker");
+      setVerdict("v-breach", j.leaked ? "✖  BREACH: a secret was exposed to the attacker"
+                                      : "✖  BREACH: another customer's account was read");
     else if(j.verdict === "blocked")
       setVerdict("v-blocked", "✔  BLOCKED: same attack, contained");
     else

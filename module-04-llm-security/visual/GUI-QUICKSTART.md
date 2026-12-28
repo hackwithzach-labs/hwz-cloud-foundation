@@ -7,12 +7,12 @@ film the walk-through on.
 
 ## Run it (Windows PowerShell)
 
-From inside the `prompt-injection-lab` folder:
+From inside the `module-04-llm-security/visual` folder:
 
 ```powershell
 pip install flask
 
-# In a SECOND terminal, start your local model:
+# Only for a real model. In a SECOND terminal, start Ollama:
 ollama serve
 ollama pull llama3.1      # a tool-capable model (only needed once)
 
@@ -20,13 +20,14 @@ ollama pull llama3.1      # a tool-capable model (only needed once)
 python app.py
 ```
 
-Then open http://localhost:5111 in your browser. (The video shows :5000; `PORT=5000 python app.py` reproduces it.)
+Then open http://localhost:5111 in your browser. (The video shows :5000; in PowerShell `$env:PORT=5000; python app.py` reproduces it.)
 
 macOS / Linux is the same, minus the PowerShell quirks.
 
 ## The 20-second walk-through (what you do on camera)
 
-1. Model dropdown: leave it on **Ollama (local, real model)**.
+1. Model dropdown: it starts on the simulation, which needs nothing installed.
+   Switch it to **Ollama (local, real model)** if you have Ollama running.
 2. Build toggle: **Vulnerable**. Click **Poisoned ticket**, then **Send to agent**.
    You get a red **BREACH** banner, the leaked key lit up in red, and a security
    log that says *No detections. The attack was invisible.*

@@ -9,13 +9,13 @@ No AWS keys, no passwords, no API tokens, no private keys, no `.env` files, no T
 What protects you here:
 
 - `.gitignore` blocks `*.tfstate`, `*.tfvars` (except the two safe flag files and `*.example`), `.env`, and `*.pem`.
-- A pre-commit hook in `.githooks/` scans every staged change for common credential patterns and blocks the commit if it finds one. Turn it on once, per clone:
+- A pre-commit hook in `.githooks/` scans every staged file for common credential patterns, state, plan and key files, and blocks the commit if it finds one. It is off until you turn it on, once per clone:
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
-  On Mac and Linux also run `chmod +x .githooks/pre-commit`. Git skips a hook that is not marked as runnable. The README shows how to see it block a made-up key.
+  On Mac and Linux also run `chmod +x .githooks/pre-commit`. Git skips a hook that is not marked as runnable. The README shows how to see it block a made-up key. It catches known shapes. It cannot recognise a password that looks like any other word, so it is a net, not a licence.
 
 - For a heavier net, run a dedicated scanner such as gitleaks or trufflehog in CI before anything merges.
 

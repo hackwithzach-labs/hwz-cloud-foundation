@@ -27,11 +27,14 @@ idle cost; Bedrock stays on-demand per token; tear down at session end.
 
 ## The loop (exact commands)
 
+From this module's folder:
+
 ```
-terraform apply -var-file=baseline.tfvars     # 1. deploy unlocked
+terraform -chdir=foundation init
+terraform -chdir=foundation apply "-var-file=baseline.tfvars"     # 1. deploy unlocked
 python3 scan/scan.py                           # 2. scan: 5 gaps
 python3 attack/toolattack.py                   # 3. attack + review logs: 5/5 succeed
-terraform apply -var-file=hardened.tfvars      # 4. harden (or fix.py)
+terraform -chdir=foundation apply "-var-file=hardened.tfvars"      # 4. harden (or fix.py)
 python3 scan/scan.py                           # 5. scan again: PASS
 python3 attack/toolattack.py --guarded         # 6. attack + review logs: 0/5
 ```

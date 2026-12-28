@@ -17,7 +17,9 @@ the build. Confirm the generation from step 1 now fails the pipeline.
 
 **3. Re-prompt with requirements.** Ask again, handing the assistant the
 Chapter 8 control map in the prompt (`generated/prompts/02-hardened-prompt.txt`
-is the shape). Run the same gate and confirm PASS. Keep both prompts.
+is the shape). Run the same gate and confirm PASS. If it says
+INCOMPLETE, a policy is built from a value that does not exist yet: ask for ARNs
+written from the bucket's name and plan again. Keep both prompts.
 
 **4. Add the commit and dependency gates.** Confirm the Chapter 8 secret
 pre-commit hook blocks an inline key, and add any SCA tool that flags a

@@ -62,6 +62,7 @@ app.config.update(
     PERMANENT_SESSION_LIFETIME=900,
 )
 
+NO_SUCH_USER = seed.pbkdf2(secrets.token_urlsafe(16), os.urandom(16))
 DB = os.path.join(HERE, "store.db")       # the same data the storefront reads
 
 
@@ -85,9 +86,23 @@ def security_headers(resp):
     return resp
 
 
+# A signed cookie stays valid until it expires, wherever a copy of it went. So
+# each sign-in gets an id, and signing out ends that id on the server.
+_ENDED = {}
+
+
+def end_session():
+    now = time.time()
+    for sid in [k for k, t in _ENDED.items() if t < now]:
+        del _ENDED[sid]
+    if session.get("sid"):
+        _ENDED[session["sid"]] = now + app.permanent_session_lifetime.total_seconds()
+    session.clear()
+
+
 def current_admin():
     uid = session.get("uid")
-    if uid is None:
+    if uid is None or session.get("sid") in _ENDED:
         return None
     row = db().execute(
         "SELECT id, username, role FROM users WHERE id = ?", (uid,)).fetchone()
@@ -117,7 +132,9 @@ def csrf_token():
 def check_csrf():
     sent = request.form.get("csrf", "")
     held = session.get("csrf", "")
-    if not held or not secrets.compare_digest(sent, held):
+    # Bytes, not str: compare_digest raises on a non-ASCII str, and a forged
+    # token should be a 403, not a stack trace.
+    if not held or not secrets.compare_digest(sent.encode(), held.encode()):
         audit.log("admin.csrf_reject", path=request.path)
         abort(403, "CSRF token missing or invalid.")
 
@@ -187,7 +204,10 @@ def login():
     password = guardrails.clean_str(request.form.get("password"), "password", 128)
     row = db().execute(
         "SELECT id, password, role FROM users WHERE username = ?", (username,)).fetchone()
-    if row is None or not seed.verify(password, row["password"]):
+    # An unknown name does the same hashing work as a wrong password, so the time
+    # the answer takes does not say which names exist.
+    stored = row["password"] if row is not None else NO_SUCH_USER
+    if not seed.verify(password, stored) or row is None:
         audit.log("admin.login_fail", username=username, remote=request.remote_addr)
         return render("""<div class="card">Wrong username or password.</div>""")
     if row["role"] != "admin":
@@ -195,6 +215,7 @@ def login():
         return render("""<div class="card">That account is not an administrator.</div>""")
     session.clear()
     session["uid"] = row["id"]
+    session["sid"] = secrets.token_urlsafe(16)
     session.permanent = True
     audit.log("admin.login_ok", uid=row["id"], remote=request.remote_addr)
     return redirect(url_for("prices"))
@@ -202,7 +223,7 @@ def login():
 
 @app.route("/logout")
 def logout():
-    session.clear()
+    end_session()
     return redirect(url_for("login_page"))
 
 
@@ -236,7 +257,8 @@ def set_price():
         price = round(float(raw), 2)
     except ValueError:
         abort(400, "Price must be a number.")
-    if price < 0 or price > 100000:
+    # Written as "inside the range", so nan (never above, never below) is refused.
+    if not 0 <= price <= 100000:
         abort(400, "Price out of range.")
     db().execute("UPDATE widgets SET list_price = ? WHERE id = ?", (price, wid))
     db().commit()

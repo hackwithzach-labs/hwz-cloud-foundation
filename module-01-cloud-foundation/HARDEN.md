@@ -18,7 +18,7 @@ The endpoint SG has no outbound rule, in both profiles. An interface endpoint an
 
 Flags: `kms_strict_key_policy`, `kms_allow_cloudtrail`
 
-Baseline used the classic wide-open key policy where the account root can do anything and no service is granted use. Hardened splits it: root keeps administration, the workload role gets encrypt and decrypt only, key rotation turns on, and a CloudTrail service statement is added so the trail can encrypt its logs with this key.
+Baseline used the classic wide-open key policy where the account root can do anything and no service is granted use. Hardened splits it: the account keeps full control of its own key (AWS warns against removing that, it is your way back in), the workload role gets data use only (encrypt, decrypt, re-encrypt, generate-data-key, describe), key rotation turns on, and a CloudTrail service statement is added so the trail can encrypt its logs with this key.
 
 Why it matters: a key everyone can use is not a control, it is decoration. And this is the exact grant the old course was missing. Turning on trail encryption without granting CloudTrail on the key is what made the old stack fail. Here the grant and the encryption flip on together, on purpose, so you see the dependency instead of tripping over it.
 
@@ -26,9 +26,9 @@ Chapter 10 adds one more grant of the same kind. Its Lambda and ECS log groups a
 
 ## 3. IAM: stop pretending you will tighten it later
 
-Flag: `iam_deny_destructive`
+Flags: `iam_scope_workload`, `iam_deny_destructive`
 
-Baseline gave the workload role a broad allow across S3, KMS, Secrets Manager, and Bedrock. That is the give-it-admin-so-it-stops-erroring pattern, and the tightening never happens. Hardened bolts an explicit deny on top for the actions that let a compromised app erase your evidence and your data: delete the bucket, rewrite the bucket policy, stop or delete the trail, schedule the key for deletion, delete the secret.
+Baseline gave the workload role a broad allow across S3, KMS, Secrets Manager, and Bedrock. That is the give-it-admin-so-it-stops-erroring pattern, and the tightening never happens. Hardened does two things. `iam_scope_workload` replaces the broad grant with named actions on this project's own resources, and that is what clears the HIGH wildcard finding. `iam_deny_destructive` bolts an explicit deny on top, on this role and on the flow-logs role, for the actions that let a compromised app erase your evidence and your data: delete the bucket, rewrite the bucket policy, stop or delete the trail, schedule the key for deletion, delete the secret.
 
 Why it matters: explicit deny always wins over any allow. This is the pattern that survives a real audit, because it does not depend on you having scoped every allow perfectly. It fences off the actions you never want an app identity to take, full stop.
 
@@ -36,9 +36,9 @@ Why it matters: explicit deny always wins over any allow. This is the pattern th
 
 Flags: `s3_default_encryption`, `s3_block_public_access`, `s3_enforce_tls`, `s3_versioning`
 
-Baseline stored objects in the clear, allowed the bucket to be made public, accepted plaintext HTTP requests, and kept no version history. Hardened turns on default KMS encryption using the foundation key, attaches a Block Public Access configuration, adds a bucket policy that denies any request where `aws:SecureTransport` is false, and enables versioning.
+Baseline sets none of the four. Since 2023 AWS encrypts every new bucket with its own key and turns Block Public Access on by itself, so on a live account the scanner reports two of them: plaintext HTTP accepted and no version history. Hardened turns on default KMS encryption using the foundation key, attaches a Block Public Access configuration, adds a bucket policy that denies any request where `aws:SecureTransport` is false, and enables versioning.
 
-Why it matters: this is the single most common cloud breach headline, an open unencrypted bucket. Test three in the old course nearly broke people because default encryption was off and nothing tripped in CloudTrail. Here you watch each of the four controls land as a separate line in the plan, so you know what each one actually does instead of copying a block that does all four invisibly.
+Why it matters: this is the single most common cloud breach headline, an open bucket. A key AWS manages for you is not one you can scope, rotate, or audit, and a default is not a control until your code states it. Here you watch each of the four controls land as a separate line in the plan, so you know what each one actually does instead of copying a block that does all four invisibly.
 
 ## 5. CloudTrail: make the trail worth having
 
@@ -50,9 +50,9 @@ Why it matters: a trail that does not record data events will not show you the a
 
 ## What to check when you are done
 
-Re-run whatever scanner you use, or walk the console. The findings that were there on the baseline stack are gone. Then read the hardened plan output one more time and make sure you can say, in one sentence each, what every changed line defends against. If you can teach it back, you own it.
+Re-run `scan/scan.py` and expect PASS, or walk the console. The findings that were there on the baseline stack are gone. Then read the hardened plan output one more time and make sure you can say, in one sentence each, what every changed line defends against. If you can teach it back, you own it.
 
-Then tear it down.
+Then tear it down. The commands are in `RUNBOOK.md` step 7.
 
 ---
 

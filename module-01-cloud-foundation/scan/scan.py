@@ -19,7 +19,7 @@ touches anything but your lab.
 
 (C) 2026 Vigilantia Technologies INC. All rights reserved.
 """
-import argparse, contextlib, io, json, sys, os
+import argparse, contextlib, fnmatch, io, ipaddress, json, sys, os
 
 SEV = {"HIGH": 3, "MEDIUM": 2, "LOW": 1}
 
@@ -27,40 +27,56 @@ SEV = {"HIGH": 3, "MEDIUM": 2, "LOW": 1}
 # ---------------------------------------------------------------------------
 # CHECKS  (pure functions over a snapshot dict; no AWS in here)
 # ---------------------------------------------------------------------------
+def off(item, key):
+    """True if a control is off. None means AWS would not say: that is listed as
+    NOT READ and blocks a PASS, but it is not reported as a hole."""
+    return item.get(key, False) is False
+
+
 def check_s3(snap):
     f = []
     for b in snap.get("s3_buckets", []):
         name = b["name"]
-        if not b.get("default_encryption"):
+        if off(b, "default_encryption"):
             f.append(("HIGH", "s3", name,
                       "No default encryption. Objects stored in the clear."))
-        if not b.get("block_public_access"):
+        if off(b, "block_public_access"):
             f.append(("HIGH", "s3", name,
                       "No Block Public Access. Bucket can be exposed to the internet."))
-        if not b.get("tls_only_policy"):
+        if off(b, "tls_only_policy"):
             f.append(("MEDIUM", "s3", name,
                       "No TLS-only bucket policy. Plaintext requests accepted."))
-        if not b.get("versioning"):
+        if off(b, "versioning"):
             f.append(("LOW", "s3", name,
                       "Versioning off. No recovery from overwrite or delete."))
     return f
+
+
+def is_world(cidr):
+    """True for 0.0.0.0/0 and ::/0, and for the big halves people split them into
+    (0.0.0.0/1 plus 128.0.0.0/1 is the whole internet too)."""
+    try:
+        net = ipaddress.ip_network(cidr or "", strict=False)
+    except ValueError:
+        return False
+    return net.prefixlen < (8 if net.version == 4 else 16)
 
 
 def check_security_groups(snap):
     f = []
     for sg in snap.get("security_groups", []):
         for rule in sg.get("ingress", []):
-            if rule.get("cidr") == "0.0.0.0/0":
+            if is_world(rule.get("cidr")):
                 f.append(("HIGH", "sg", sg["id"],
-                          f"Ingress on port {rule.get('port')} open to 0.0.0.0/0."))
+                          f"Ingress on port {rule.get('port')} open to {rule['cidr']}."))
     return f
 
 
 def check_vpc_flow_logs(snap):
     f = []
     for v in snap.get("vpcs", []):
-        if not v.get("flow_logs"):
-            f.append(("MEDIUM", "vpc", v["id"],
+        if off(v, "flow_logs"):
+            f.append(("MEDIUM", "vpc", v["id"], v.get("flow_logs_problem") or
                       "No VPC flow logs. You cannot investigate traffic you never recorded."))
     return f
 
@@ -70,12 +86,19 @@ def check_iam(snap):
     for r in snap.get("iam_roles", []):
         if r.get("has_wildcard_allow"):
             f.append(("HIGH", "iam", r["name"],
-                      "Role policy allows wildcard or service-wide actions (s3:*, kms:*)."))
-        if not r.get("has_destructive_deny"):
+                      "Role policy allows wildcard or service-wide actions (s3:*, kms:*)."
+                      + (" From attached: " + ", ".join(r["attached_wildcards"]) + "."
+                         if r.get("attached_wildcards") else "")))
+        if off(r, "has_destructive_deny"):
             f.append(("MEDIUM", "iam", r["name"],
                       "No explicit deny on destructive actions "
                       "(delete bucket, stop trail, delete key)."))
     return f
+
+
+def as_list(v):
+    """AWS lets a policy write one item where a list could go."""
+    return v if isinstance(v, list) else [] if v is None else [v]
 
 
 def has_wildcard_allow(policy_doc):
@@ -87,12 +110,45 @@ def has_wildcard_allow(policy_doc):
     reports, and the student gets a FAIL they cannot clear by running the fix.
     That is not a hypothetical: it is the bug this function was added to close.
     """
-    for st in policy_doc.get("Statement", []):
+    for st in as_list(policy_doc.get("Statement")):
         if st.get("Effect") != "Allow":
             continue
-        acts = st.get("Action", [])
-        acts = [acts] if isinstance(acts, str) else acts
-        if any(a == "*" or a.endswith(":*") for a in acts):
+        # Allow plus NotAction grants everything except the actions it names.
+        actions = as_list(st.get("Action"))
+        if "NotAction" in st or any(a == "*" or a.endswith(":*") for a in actions):
+            return True
+    return False
+
+
+# What the deny has to stop: erase the data, blind the trail, kill the key.
+DESTRUCTIVE = ("s3:DeleteBucket", "cloudtrail:StopLogging", "kms:ScheduleKeyDeletion")
+
+
+def denied_actions(policy_doc):
+    """Which of DESTRUCTIVE this policy denies everywhere, with no condition.
+    A Deny on something else is not this control."""
+    acts = [a for st in as_list(policy_doc.get("Statement"))
+            if st.get("Effect") == "Deny" and not st.get("Condition")
+            and "*" in as_list(st.get("Resource")) for a in as_list(st.get("Action"))]
+    return {d for d in DESTRUCTIVE for a in acts if fnmatch.fnmatch(d.lower(), a.lower())}
+
+
+def denies_plaintext(policy_doc, bucket):
+    """True if the bucket policy denies every request that is not over TLS.
+
+    The words aws:SecureTransport somewhere in a policy prove nothing. It has to
+    be a Deny, on everyone, for every action, on the bucket's objects."""
+    for st in as_list(policy_doc.get("Statement")):
+        everyone = st.get("Principal") in ("*", {"AWS": "*"}, {"AWS": ["*"]})
+        if st.get("Effect") != "Deny" or not everyone:
+            continue
+        tests = {k.lower(): as_list(v) for op, keys in (st.get("Condition") or {}).items()
+                 if op.lower().startswith("bool") for k, v in keys.items()}
+        if (len(st.get("Condition") or {}) == 1 and set(tests) == {"aws:securetransport"}
+                and str(tests["aws:securetransport"][0]).lower() == "false"
+                and {"*", "s3:*"} & set(as_list(st.get("Action")))
+                and {"*", f"arn:aws:s3:::{bucket}/*", f"arn:aws:s3:::{bucket}*"}
+                & set(as_list(st.get("Resource")))):
             return True
     return False
 
@@ -100,7 +156,7 @@ def has_wildcard_allow(policy_doc):
 def check_kms(snap):
     f = []
     for k in snap.get("kms_keys", []):
-        if not k.get("rotation"):
+        if off(k, "rotation"):
             f.append(("MEDIUM", "kms", k["id"], "Key rotation disabled."))
     return f
 
@@ -159,6 +215,8 @@ def check_cloudtrail(snap):
     f = []
     trails = snap.get("cloudtrails", [])
     others = snap.get("other_trails", 0)
+    if not trails and any(k == "cloudtrails" for k, _ in snap.get("unread", [])):
+        return f          # AWS refused the question. report() says so.
     if not trails and others:
         f.append(("HIGH", "cloudtrail", "-",
                   f"No trail named for this project. {others} other trail(s) exist, "
@@ -168,13 +226,21 @@ def check_cloudtrail(snap):
                   "No CloudTrail found. The account has no audit record."))
     for t in trails:
         name = t["name"]
+        # A trail keeps every setting after StopLogging. Only its status shows it.
+        if t.get("logging") is False:
+            f.append(("HIGH", "cloudtrail", name,
+                      "Trail is switched off. Nothing has been recorded since."))
+        elif t.get("delivery_error"):
+            f.append(("HIGH", "cloudtrail", name,
+                      f"Trail is on but cannot write to its bucket ({t['delivery_error']}). "
+                      "No logs are arriving."))
         if not t.get("multi_region"):
             f.append(("MEDIUM", "cloudtrail", name,
                       "Trail is single-region. Activity in other regions is invisible."))
         if not t.get("log_file_validation"):
             f.append(("MEDIUM", "cloudtrail", name,
                       "Log file validation off. Log tampering is undetectable."))
-        if not t.get("data_events"):
+        if off(t, "data_events"):
             f.append(("MEDIUM", "cloudtrail", name,
                       "S3 data events only partly on. Some object reads or writes "
                       "are not recorded." if t.get("data_events_partial") else
@@ -200,104 +266,161 @@ def run_checks(snap):
 # ---------------------------------------------------------------------------
 # LIVE COLLECTION  (boto3; only imported when actually scanning an account)
 # ---------------------------------------------------------------------------
+# How AWS says "this was never set up". Any other error means it was not read.
+NOT_SET = {"NoSuchTagSet", "NoSuchBucketPolicy", "NoSuchPublicAccessBlockConfiguration",
+           "ServerSideEncryptionConfigurationNotFoundError"}
+
+
 def collect_live(project, region):
     import boto3
+    from botocore.exceptions import ClientError
     tagval = project
     snap = {"s3_buckets": [], "security_groups": [], "vpcs": [],
-            "iam_roles": [], "kms_keys": [], "cloudtrails": [], "other_trails": 0}
+            "iam_roles": [], "kms_keys": [], "cloudtrails": [], "other_trails": 0,
+            "unread": []}
+
+    def ask(service, what, call, missing=False, **kw):
+        """One AWS call. Not set up returns `missing`. A refusal returns None and
+        is written down, because a denied read must never look like a clean one."""
+        try:
+            return call(**kw)
+        except ClientError as exc:
+            code = exc.response.get("Error", {}).get("Code", "")
+            if code in NOT_SET:
+                return missing
+            snap["unread"].append([service, f"{what}: {code}"])
+            return None
+
+    def pages(service, client, op, key, **kw):
+        """Every item, not only the first page AWS returns."""
+        return ask(service, op, lambda: [x for page in client.get_paginator(op).paginate(**kw)
+                                         for x in page.get(key) or []]) or []
 
     s3 = boto3.client("s3", region_name=region)
-    for b in s3.list_buckets().get("Buckets", []):
+    for b in (ask("s3_buckets", "list buckets", s3.list_buckets) or {}).get("Buckets", []):
         name = b["Name"]
+
+        def get(call, judge, what):
+            got = ask("s3_buckets", f"{name} {what}", call, Bucket=name)
+            return got if got in (None, False) else judge(got)
+
         # scope to lab buckets by tag
-        try:
-            tags = {t["Key"]: t["Value"]
-                    for t in s3.get_bucket_tagging(Bucket=name).get("TagSet", [])}
-        except Exception:
-            tags = {}
+        tags = get(s3.get_bucket_tagging,
+                   lambda r: {t["Key"]: t["Value"] for t in r["TagSet"]}, "tags") or {}
         if tags.get("Project") != tagval:
             continue
-        enc = pab = tls = ver = False
-        try:
-            s3.get_bucket_encryption(Bucket=name); enc = True
-        except Exception: pass
-        try:
-            cfg = s3.get_public_access_block(Bucket=name)["PublicAccessBlockConfiguration"]
-            pab = all(cfg.values())
-        except Exception: pass
-        try:
-            pol = s3.get_bucket_policy(Bucket=name)["Policy"]
-            tls = "aws:SecureTransport" in pol
-        except Exception: pass
-        try:
-            ver = s3.get_bucket_versioning(Bucket=name).get("Status") == "Enabled"
-        except Exception: pass
-        snap["s3_buckets"].append({"name": name, "default_encryption": enc,
-                                   "block_public_access": pab, "tls_only_policy": tls,
-                                   "versioning": ver})
+        snap["s3_buckets"].append({
+            "name": name,
+            "default_encryption": get(s3.get_bucket_encryption, lambda r: True, "encryption"),
+            "block_public_access": get(
+                s3.get_public_access_block,
+                lambda r: all(r["PublicAccessBlockConfiguration"].values()),
+                "public access block"),
+            "tls_only_policy": get(
+                s3.get_bucket_policy,
+                lambda r: denies_plaintext(json.loads(r["Policy"]), name), "policy"),
+            "versioning": get(s3.get_bucket_versioning,
+                              lambda r: r.get("Status") == "Enabled", "versioning")})
 
     ec2 = boto3.client("ec2", region_name=region)
     flt = [{"Name": "tag:Project", "Values": [tagval]}]
-    for sg in ec2.describe_security_groups(Filters=flt).get("SecurityGroups", []):
+    for v in pages("vpcs", ec2, "describe_vpcs", "Vpcs", Filters=flt):
+        had = len(snap["unread"])
+        logs = pages("vpcs", ec2, "describe_flow_logs", "FlowLogs",
+                     Filters=[{"Name": "resource-id", "Values": [v["VpcId"]]}])
+        good = [x for x in logs if x.get("DeliverLogsStatus") != "FAILED"]
+        full = [x for x in good if x.get("TrafficType", "ALL") == "ALL"]
+        asked = len(snap["unread"]) == had
+        vpc = {"id": v["VpcId"], "flow_logs": bool(full) or (False if asked else None)}
+        if logs and not full:
+            why = logs[0].get("DeliverLogsErrorMessage", "no reason given")
+            vpc["flow_logs_problem"] = (
+                f"The flow log only records {good[0]['TrafficType']} traffic. Record ALL."
+                if good else f"The flow log is failing to deliver ({why}).")
+        snap["vpcs"].append(vpc)
+
+    # Tagged groups, plus every group inside the lab's own VPCs. A group
+    # made outside Terraform carries no tag, and it still opens your lab.
+    groups = {g["GroupId"]: g for g in pages(
+        "security_groups", ec2, "describe_security_groups", "SecurityGroups", Filters=flt)}
+    if snap["vpcs"]:
+        groups.update({g["GroupId"]: g for g in pages(
+            "security_groups", ec2, "describe_security_groups", "SecurityGroups",
+            Filters=[{"Name": "vpc-id", "Values": [v["id"] for v in snap["vpcs"]]}])})
+    for sg in groups.values():
         ingress = []
         for p in sg.get("IpPermissions", []):
-            for rng in p.get("IpRanges", []):
-                ingress.append({"port": p.get("FromPort"), "cidr": rng.get("CidrIp")})
+            lo, hi = p.get("FromPort"), p.get("ToPort")
+            port = lo if lo == hi else f"{lo} to {hi}"
+            if p.get("IpProtocol") == "-1":
+                port = "all"
+            for cidr in [r["CidrIp"] for r in p.get("IpRanges", [])] + \
+                    [r["CidrIpv6"] for r in p.get("Ipv6Ranges", [])]:
+                ingress.append({"port": port, "cidr": cidr, "protocol": p.get("IpProtocol"),
+                                "from": lo, "to": hi})
         snap["security_groups"].append({"id": sg["GroupId"], "ingress": ingress})
 
-    for v in ec2.describe_vpcs(Filters=flt).get("Vpcs", []):
-        fl = ec2.describe_flow_logs(
-            Filters=[{"Name": "resource-id", "Values": [v["VpcId"]]}]
-        ).get("FlowLogs", [])
-        snap["vpcs"].append({"id": v["VpcId"], "flow_logs": len(fl) > 0})
-
-    iam = boto3.client("iam")
-    for r in iam.list_roles().get("Roles", []):
+    iam = boto3.client("iam", region_name=region)
+    for r in pages("iam_roles", iam, "list_roles", "Roles"):
         name = r["RoleName"]
         if not name.startswith(project):
             continue
-        wild = destructive_deny = False
-        # Inline policies only. Managed policies attached to the role are not
-        # read here, so a wildcard that arrives through an attached policy is
-        # invisible to this scan. The lab never attaches one; know the limit.
-        for pn in iam.list_role_policies(RoleName=name).get("PolicyNames", []):
-            doc = iam.get_role_policy(RoleName=name, PolicyName=pn)["PolicyDocument"]
-            if has_wildcard_allow(doc):
-                wild = True
-            if any(st.get("Effect") == "Deny" for st in doc.get("Statement", [])):
-                destructive_deny = True
-        snap["iam_roles"].append({"name": name, "has_wildcard_allow": wild,
-                                  "has_destructive_deny": destructive_deny})
+        had, docs = len(snap["unread"]), []
+        for pn in pages("iam_roles", iam, "list_role_policies", "PolicyNames", RoleName=name):
+            got = ask("iam_roles", f"{name} {pn}", iam.get_role_policy,
+                      RoleName=name, PolicyName=pn)
+            docs.append(("", got["PolicyDocument"] if got else {}))
+        # Terraform never reports a policy attached outside your code, so this
+        # has to. A wildcard arriving that way is the same wildcard.
+        for att in pages("iam_roles", iam, "list_attached_role_policies", "AttachedPolicies",
+                         RoleName=name):
+            arn = att["PolicyArn"]
+            pol = ask("iam_roles", att["PolicyName"], iam.get_policy, PolicyArn=arn)
+            ver = pol and ask("iam_roles", att["PolicyName"], iam.get_policy_version,
+                              PolicyArn=arn, VersionId=pol["Policy"]["DefaultVersionId"])
+            docs.append((att["PolicyName"], ver["PolicyVersion"]["Document"] if ver else {}))
+        denied = set().union(*(denied_actions(d) for _, d in docs)) if docs else set()
+        has_deny = denied == set(DESTRUCTIVE)
+        snap["iam_roles"].append({
+            "name": name,
+            "has_wildcard_allow": any(has_wildcard_allow(d) for _, d in docs),
+            "attached_wildcards": [n for n, d in docs if n and has_wildcard_allow(d)],
+            "has_destructive_deny":
+                has_deny or (False if len(snap["unread"]) == had else None)})
 
     kms = boto3.client("kms", region_name=region)
-    for k in kms.list_keys().get("Keys", []):
+    for k in pages("kms_keys", kms, "list_keys", "Keys"):
         kid = k["KeyId"]
-        try:
-            meta = kms.describe_key(KeyId=kid)["KeyMetadata"]
-            if meta.get("KeyManager") != "CUSTOMER":
-                continue
-            # A key scheduled for deletion is on its way out, not a live control.
-            # After a teardown-and-redeploy the old key lingers in PendingDeletion
-            # for its recovery window, still tagged; flagging its rotation is
-            # noise about a key that no longer protects anything. Skip it.
-            if meta.get("KeyState") in ("PendingDeletion", "PendingReplicaDeletion"):
-                continue
-            # Scope to this lab's own keys by tag, exactly like the S3, EC2, VPC
-            # and CloudTrail collectors above. Without this the scanner reaches
-            # OUT of your lab and flags every unrelated customer-managed key in
-            # the account (an old experiment, another project) as a false
-            # finding, which breaks the promise at the top of this file that the
-            # scanner "never touches anything but your lab".
-            tags = {t["TagKey"]: t["TagValue"]
-                    for t in kms.list_resource_tags(KeyId=kid).get("Tags", [])}
-            if tags.get("Project") != tagval:
-                continue
-            rot = kms.get_key_rotation_status(KeyId=kid).get("KeyRotationEnabled", False)
-            snap["kms_keys"].append({"id": kid, "rotation": rot})
-        except Exception: pass
+        got = ask("kms_keys", f"key {kid}", kms.describe_key, KeyId=kid)
+        meta = got["KeyMetadata"] if got else {}
+        if meta.get("KeyManager") != "CUSTOMER":
+            continue
+        # A key scheduled for deletion is on its way out, not a live control.
+        # After a teardown-and-redeploy the old key lingers in PendingDeletion
+        # for its recovery window, still tagged; flagging its rotation is
+        # noise about a key that no longer protects anything. Skip it.
+        if meta.get("KeyState") in ("PendingDeletion", "PendingReplicaDeletion"):
+            continue
+        # Scope to this lab's own keys by tag, exactly like the S3, EC2 and VPC
+        # collectors above. Without this the scanner reaches OUT of your lab and
+        # flags every unrelated customer-managed key in the account.
+        tags = {t["TagKey"]: t["TagValue"]
+                for t in pages("kms_keys", kms, "list_resource_tags", "Tags", KeyId=kid)}
+        if tags.get("Project") != tagval:
+            continue
+        # AWS rotates symmetric encryption keys it made itself, and no others.
+        # Asking a signing key for rotation is a finding nobody could clear.
+        if meta.get("KeySpec", "SYMMETRIC_DEFAULT") != "SYMMETRIC_DEFAULT" \
+                or meta.get("Origin", "AWS_KMS") != "AWS_KMS":
+            snap["kms_keys"].append({"id": kid, "rotation": None})
+            continue
+        rot = ask("kms_keys", f"key {kid} rotation", kms.get_key_rotation_status, KeyId=kid)
+        snap["kms_keys"].append(
+            {"id": kid, "rotation": rot and rot.get("KeyRotationEnabled", False)})
 
     ct = boto3.client("cloudtrail", region_name=region)
-    for t in ct.describe_trails().get("trailList", []):
+    trails = ask("cloudtrails", "list trails", ct.describe_trails)
+    for t in (trails or {}).get("trailList", []):
         if project not in t.get("Name", ""):
             snap["other_trails"] += 1
             continue
@@ -305,12 +428,21 @@ def collect_live(project, region):
         # record its own deliveries.
         buckets = [b["name"] for b in snap["s3_buckets"]
                    if b["name"] != t.get("S3BucketName")]
-        level = s3_data_events(ct.get_event_selectors(TrailName=t["TrailARN"]), buckets)
+        # A multi-region trail shows up everywhere and answers fully at home.
+        home = boto3.client("cloudtrail", region_name=t.get("HomeRegion", region))
+        got = ask("cloudtrails", f"{t['Name']} event selectors", home.get_event_selectors,
+                  TrailName=t["TrailARN"])
+        level = s3_data_events(got, buckets) if got else None
+        status = ask("cloudtrails", f"{t['Name']} status", home.get_trail_status,
+                     Name=t["TrailARN"]) or {}
         snap["cloudtrails"].append({
             "name": t["Name"],
+            "home_region": t.get("HomeRegion", region),
+            "logging": status.get("IsLogging"),
+            "delivery_error": status.get("LatestDeliveryError"),
             "multi_region": t.get("IsMultiRegionTrail", False),
             "log_file_validation": t.get("LogFileValidationEnabled", False),
-            "data_events": level == "all",
+            "data_events": level and level == "all",
             "data_events_partial": level == "some",
             "kms_encrypted": bool(t.get("KmsKeyId")),
         })
@@ -336,12 +468,19 @@ def report(findings, snap):
     # a hardened service, so say what was read and never print PASS over a gap.
     print("Checked: " + ", ".join(f"{n} {len(snap.get(k, []))}" for k, n in SERVICES))
     missing = not_checked(snap)
+    unread = snap.get("unread", [])
+    if unread:
+        print("NOT READ, AWS refused these calls:")
+        for _, what in unread[:12]:
+            print("  " + what)
+        if len(unread) > 12:
+            print(f"  and {len(unread) - 12} more")
     if missing:
         print("NOT CHECKED, none found for this project: " + ", ".join(missing))
         print("Deploy the lab stack first, or check --project and --region. This scan reads")
         print("what is tagged Project=<project>, plus roles and trails named with it.")
     print()
-    if not findings and missing:
+    if not findings and (missing or unread):
         print("INCOMPLETE. Nothing wrong in what was read, but this is not a PASS.")
         return 2
     if not findings:
@@ -352,6 +491,8 @@ def report(findings, snap):
         print(f"  [{sev:6}] {svc:11} {res:22} {msg}")
     highs = sum(1 for f in findings if f[0] == "HIGH")
     print(f"\n{highs} HIGH severity. Fix these first. Then re-run this scanner.")
+    print("Fix it in Terraform: terraform apply. A finding that stays was made outside your")
+    print("code. python3 ../tools/drift.py names it and brings it back in.")
     return 1
 
 
@@ -445,7 +586,12 @@ def main():
         with open(a.snapshot) as fh:
             snap = json.load(fh)
     else:
-        snap = collect_live(a.project, a.region)
+        try:
+            snap = collect_live(a.project, a.region)
+        except Exception as exc:      # no credentials, expired login, no such region
+            print(f"INCOMPLETE. AWS could not be read: {type(exc).__name__}: {exc}")
+            print("Sign in, then check with: aws sts get-caller-identity")
+            sys.exit(2)
     sys.exit(report(run_checks(snap), snap))
 
 

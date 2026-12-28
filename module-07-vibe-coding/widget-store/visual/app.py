@@ -36,12 +36,15 @@
 # student who scans this file and asks why is having exactly the Chapter 14
 # conversation about what a gate covers and what it does not.
 ###############################################################################
+import contextlib
 import html
+import io
 import os
 import re
 import sys
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 
 from flask import Flask, request, Response, redirect
 
@@ -129,11 +132,24 @@ def read(path):
 
 
 def gate(path):
-    found = appscan.scan(path)
+    """(verdict, css class, findings, the scanner's own report). Green is earned:
+    only a scan that read the whole app and found nothing gets it."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        try:
+            found, problems, files = appscan.scan_app(path)
+            rc = appscan.report(path, found, problems=problems, files=files)
+        except appscan.Unreadable as e:
+            found, rc = [], appscan.incomplete([str(e)])
     highs = sum(1 for c, _ in found if c["sev"] == appscan.HIGH)
-    verdict = "NAKED: %d gaps, %d HIGH" % (len(found), highs) if found \
-        else "PASS: no findings"
-    return verdict, highs, len(found), found
+    if rc == 2:
+        verdict = "INCOMPLETE: not a pass"
+    elif found:
+        verdict = "NAKED: %d gaps, %d HIGH" % (len(found), highs)
+    else:
+        verdict = "PASS: no findings"
+    return verdict, "good" if rc == 0 and not found else "bad", found, \
+        out.getvalue().rstrip()
 
 
 PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -229,15 +245,15 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:30px}
     <span class="note">appscan reads source, not a Terraform plan</span></div>
   <div class="cols">
     <div class="pane w"><div class="tab">appscan weak/app.py
-      <span class="verdict bad">{weak_verdict}</span></div>
+      <span class="verdict {weak_class}">{weak_verdict}</span></div>
       <pre class="short">{weak_scan}</pre></div>
     <div class="pane h"><div class="tab">appscan hardened/app.py
-      <span class="verdict good">{hard_verdict}</span></div>
+      <span class="verdict {hard_class}">{hard_verdict}</span></div>
       <pre class="short">{hard_scan}</pre></div>
   </div>
   <div class="kick">The exit code is the whole mechanism. The left build exits
-  non-zero on a HIGH finding, so in CI it <b>never reaches a server</b>. The
-  right build exits zero and deploys. The admin console is a separate service
+  non-zero on a HIGH finding, so in CI it <b>never reaches a server</b>. A build
+  that says PASS exits zero and deploys. The admin console is a separate service
   (<code>hardened/admin.py</code>) and it passes the gate too.</div>
 </section>
 <section>
@@ -260,17 +276,8 @@ nothing on this page is hand-typed · port {port}</footer>
 
 @app.route("/")
 def index():
-    wv, wh, wt, wfound = gate(WEAK)
-    hv, hh, ht, hfound = gate(HARD)
-    import contextlib
-    import io as _io
-
-    def captured(path, found):
-        buf = _io.StringIO()
-        with contextlib.redirect_stdout(buf):
-            appscan.report(path, found)
-        return buf.getvalue().rstrip()
-
+    wv, wclass, wfound, wscan = gate(WEAK)
+    hv, hclass, _, hscan = gate(HARD)
     rows = []
     for c, ev in wfound:
         rows.append(
@@ -286,9 +293,9 @@ def index():
         p_hard=html.escape(read(P_HARD).strip()),
         weak=html.escape(read(WEAK)),
         hard=html.escape(read(HARD)),
-        weak_scan=html.escape(captured(WEAK, wfound)),
-        hard_scan=html.escape(captured(HARD, hfound)),
-        weak_verdict=wv, hard_verdict=hv,
+        weak_scan=html.escape(wscan),
+        hard_scan=html.escape(hscan),
+        weak_verdict=wv, hard_verdict=hv, weak_class=wclass, hard_class=hclass,
         rows="".join(rows), port=PORT)
 
 
@@ -329,6 +336,7 @@ def live(store, path):
     if request.query_string:
         url += "?" + request.query_string.decode()
 
+    url = quote(url, safe="%/:=&?~#+!$,;'@()*[]")
     data = request.get_data() if request.method == "POST" else None
     headers = {}
     if request.headers.get("Content-Type"):

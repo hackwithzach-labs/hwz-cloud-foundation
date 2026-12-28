@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 scan/posture.json
+attack/attempts.log
 .terraform/
 .terraform.lock.hcl
 *.tfstate

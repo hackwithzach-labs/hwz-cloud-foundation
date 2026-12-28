@@ -5,7 +5,7 @@ Chapter 13: Agentic AI Security, as a visual lab.
 Six loop controls as cards, judged by the SAME scan/scan.py your terminal runs.
 BREACH to BLOCKED. It reads your account with the credentials your terminal uses.
 
-    pip install flask boto3
+    pip install -r requirements.txt
     python app.py           # http://localhost:5113
 
 (c) 2026 Vigilantia Technologies INC. TM HackWithZach.
@@ -38,25 +38,13 @@ CARDS = [
      "why": "Agent decisions audited into Chapter 10's detection chain. Without it, autonomous abuse is invisible after the fact."},
 ]
 
-
-class Lab(VisualLab):
-    """Same renderer, one more verdict: no gap found and something not checked
-    is INCOMPLETE. Only a full read may turn the banner green."""
-
-    def judge(self, snap):
-        r = super().judge(snap)
-        if r["untested"] and not r["total"]:
-            r["verdict"] = "INCOMPLETE"
-        return r
-
-
 # Each card needs its control to have been read, or it stays amber.
 for c in CARDS:
     field = scanner.SNAPSHOT_KEY[c["key"]]
     c.update(requires=f"read:{field}", requires_label="run scan/scan.py to see why")
 DEMO_READ = {f"read:{k}": True for k in scanner.SNAPSHOT_KEY.values()}
 
-lab = Lab(
+lab = VisualLab(
     scanner=scanner,
     chapter=13,
     pillar="Pillar 3: Agentic",

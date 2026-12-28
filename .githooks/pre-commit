@@ -2,40 +2,75 @@
 # HackWithZach secret-scanning pre-commit hook.
 # Blocks a commit if it looks like a credential is about to be committed.
 # Enable once with:  git config core.hooksPath .githooks
+#
+# It reads what is staged, not what is on disk, and reads every staged file:
+# names with spaces, renamed files, and the UTF-16 files Windows PowerShell 5.1
+# writes when you use > (a key in one of those has a zero byte between letters).
 set -u
-staged=$(git diff --cached --name-only --diff-filter=ACM)
-[ -z "$staged" ] && exit 0
+export LC_ALL=C
 
 fail=0
-patterns=(
-  'A(KIA|SIA)[0-9A-Z]{16}'                 # AWS access key id
-  'aws_secret_access_key'                   # AWS secret key assignment
-  'sk_live_[0-9a-zA-Z]{10,}'                # Stripe live key
-  'whsec_[0-9a-zA-Z]{10,}'                  # Stripe webhook secret
-  'xox[baprs]-[0-9a-zA-Z-]{10,}'            # Slack token
-  '-----BEGIN [A-Z ]*PRIVATE KEY-----'      # private key
-  'kit_v4_[0-9a-zA-Z]{10,}'                 # Kit api key
-  '(client_secret|api[_-]?key|password)\s*[:=]\s*["'"'"'][^"'"'"']{6,}'
+# Keys with a fixed shape. Upper and lower case matter.
+keys=(
+  'A(KIA|SIA)[0-9A-Z]{16}'                       # AWS access key id
+  '[sr]k_(live|test)_[0-9a-zA-Z]{10,}'            # Stripe key
+  'whsec_[0-9a-zA-Z]{10,}'                        # Stripe webhook secret
+  'xox[baprs]-[0-9a-zA-Z-]{10,}'                  # Slack token
+  '-----BEGIN [A-Z ]*PRIVATE KEY-----'            # private key
+  'kit_v?[0-9]*_?[0-9a-zA-Z]{20,}'                # Kit api key
+  'gh[pousr]_[0-9a-zA-Z]{30,}'                    # GitHub token
+  'github_pat_[0-9a-zA-Z_]{30,}'                  # GitHub fine-grained token
+  'sk-(ant|proj|svcacct|or)-[0-9a-zA-Z_-]{20,}'   # Anthropic, OpenAI, OpenRouter
+  'sk-[0-9a-zA-Z]{40,}'                           # older OpenAI key
+  'AIza[0-9a-zA-Z_-]{30,}'                        # Google API key
+)
+# Assignments. Case does not matter.
+names=(
+  'aws_secret_access_key'
+  'aws_session_token[[:space:]]*[:=]'
+  '"(SecretAccessKey|SessionToken)"[[:space:]]*:[[:space:]]*"[^"]{20,}'    # aws iam / aws sts output
+  '(client_secret|api[_-]?key|password)[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"']{6,}'
+  '"lineage"[[:space:]]*:[[:space:]]*"[0-9a-f]{8}-'                        # Terraform state under any name
 )
 
-for f in $staged; do
+# Two made-up keys the course ships on purpose, so committing the course itself
+# does not teach you to reach for --no-verify.
+fakes='s/sk-widgetstore-9f2b7c41e8a64d0db3e5a7c81f4e6b29//g; s/sk-demo//g'
+
+any_key="$(IFS='|'; echo "${keys[*]}")"
+any_name="$(IFS='|'; echo "${names[*]}")"
+copy="$(mktemp)" || { echo "BLOCKED: the secret scan could not start"; exit 1; }
+trap 'rm -f "$copy"' EXIT
+
+blocked() { echo "BLOCKED: $1"; fail=1; }
+
+while IFS= read -r -d '' f; do
+  base="${f##*/}"
+  # files that must never be committed, whatever is in them
+  case "$base" in
+    .env.example|*.tfvars.example|baseline.tfvars|hardened.tfvars) ;;
+    *.tfstate|*.tfstate.*|.env|.env.*|*.env) blocked "$f must never be committed";;
+    *.tfvars|*.tfvars.json) blocked "$f (tfvars may hold secrets)";;
+    *.tfplan|tfplan|tfplan.*|plan.out) blocked "$f (a plan file carries a copy of the state)";;
+    *.pem|*.ppk|id_rsa|id_ed25519|id_ecdsa) blocked "$f (private key file)";;
+    credentials) case "$f" in .aws/*|*/.aws/*) blocked "$f (AWS credentials file)";; esac;;
+  esac
   # skip files that legitimately CONTAIN the patterns: this hook, and the test fixtures
   case "$f" in
     .githooks/*|*scan/fixtures/*) continue;;
   esac
-  [ -f "$f" ] || continue
-  for p in "${patterns[@]}"; do
-    if git show ":$f" | grep -nEi "$p" >/dev/null 2>&1; then
-      echo "BLOCKED: possible secret in $f (pattern: $p)"
-      fail=1
-    fi
-  done
-  # block tfstate / real tfvars / .env outright
-  case "$f" in
-    *.tfstate|*.tfstate.*|*.env) echo "BLOCKED: $f must never be committed"; fail=1;;
-    *.tfvars) case "$f" in *baseline.tfvars|*hardened.tfvars|*.tfvars.example) ;; *) echo "BLOCKED: $f (tfvars may hold secrets)"; fail=1;; esac;;
-  esac
-done
+  git show ":0:$f" 2>/dev/null | tr -d '\000' | sed "$fakes" > "$copy"
+  if grep -qaE -e "$any_key" "$copy"; then
+    for p in "${keys[@]}"; do
+      grep -qaE -e "$p" "$copy" && blocked "possible secret in $f (pattern: $p)"
+    done
+  fi
+  if grep -qaiE -e "$any_name" "$copy"; then
+    for p in "${names[@]}"; do
+      grep -qaiE -e "$p" "$copy" && blocked "possible secret in $f (pattern: $p)"
+    done
+  fi
+done < <(git diff --cached --name-only -z --diff-filter=ACMRT)
 
 if [ "$fail" -ne 0 ]; then
   echo ""

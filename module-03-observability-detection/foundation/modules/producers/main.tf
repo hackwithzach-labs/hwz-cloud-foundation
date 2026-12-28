@@ -230,6 +230,10 @@ resource "aws_instance" "producer" {
     project   = var.project
   })
 
+  # User data runs on the first boot only. Without this, hardening edits the
+  # script on a running instance, the agent never installs, and nothing ships.
+  user_data_replace_on_change = true
+
   tags = { Name = "${var.name_prefix}-producer", Project = var.project, Producer = "ec2" }
 }
 

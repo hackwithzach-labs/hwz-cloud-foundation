@@ -21,8 +21,12 @@ TEACH.md HARDEN.md HOMEWORK.md LESSON.md   the chapter, the control map, the wor
 
 ## The loop
 
+Run every command from this module's folder. The quotes around the var-file
+argument matter in PowerShell. On Windows, type `python` if `python3` is not found.
+
 ```
-terraform apply -var-file=baseline.tfvars    # deploy the naked agent
+terraform -chdir=foundation init              # first time only
+terraform -chdir=foundation apply "-var-file=baseline.tfvars"    # deploy the naked agent
 python3 scan/scan.py                          # 6 gaps
 python3 attack/agentattack.py                 # 5/5 abuses succeed
 python3 fix/fix.py                             # harden (runs the hardened apply for you)
@@ -39,8 +43,7 @@ endpoint query must walk the `VpcEndpoints` list; a bare `VpcEndpointId` query
 prints `None` even when an endpoint is still billing.
 
 ```
-cd foundation
-terraform destroy -var-file=hardened.tfvars
+terraform -chdir=foundation destroy "-var-file=hardened.tfvars"
 
 aws iam list-roles --query "Roles[?starts_with(RoleName, 'hwz')].RoleName" --output text
 aws ec2 describe-vpc-endpoints --filters "Name=tag:Project,Values=hwz" \
@@ -48,6 +51,23 @@ aws ec2 describe-vpc-endpoints --filters "Name=tag:Project,Values=hwz" \
 ```
 
 Both must print nothing. Then stop any agent process you left running locally.
+
+## What the scanner reads, and what PASS means
+
+`scan/scan.py` prints where each answer came from.
+
+- **AWS**: read from your account with your own credentials. Every tool role
+  with its inline and attached policies, and the audit log group.
+- **LAB**: the goal lock, memory guardrail, step budget and human gate. No AWS
+  API can show these, so the scanner takes the flag from your last `terraform
+  apply` and runs `agentguard.py` against this module's own attacks. PASS means
+  the flag is on and the lab's guard holds. It does not mean a guard is wrapped
+  around your own app: that part is yours to build.
+
+Exit codes: 0 PASS, 1 gaps, 2 **INCOMPLETE**. INCOMPLETE means something could not
+be checked: nothing deployed, wrong `--project` or `--region`, no credentials, a
+permission denied, or a posture file that no longer matches the stack. It is
+never a pass, and the line next to each control says what to do.
 
 ## The four loop-only risks (beyond Pillar 2)
 

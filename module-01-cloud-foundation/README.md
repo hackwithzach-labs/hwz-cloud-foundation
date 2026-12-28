@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="../../assets/hackwithzachlogo.jpg" alt="HackWithZach" width="120">
+  <img src="../assets/hackwithzachlogo.jpg" alt="HackWithZach" width="120">
 </p>
 
 <h1 align="center">Cloud and AI Security Engineer: From Zero to Hired</h1>
@@ -17,7 +17,7 @@ The cloud foundation for the flagship course, as one modular Terraform codebase 
 
 ## Read these first
 
-At the repository root (two levels up from this module):
+At the repository root (one level up from this module):
 
 - `DISCLAIMER.md` before you deploy anything. Educational use, sandbox accounts only, you own the costs.
 - `SECURITY.md` for the no-secrets rules and the pre-commit hook.
@@ -27,7 +27,7 @@ At the repository root (two levels up from this module):
 
 1. Deploy the insecure stack (`foundation/`, Terraform) and understand why each piece is insecure.
 2. Scan it with `scan/scan.py` to identify the insecure structure.
-3. Fix it with `fix/fix.py` to remediate every finding.
+3. Harden it: apply `hardened.tfvars` and read the plan first.
 4. Run the same scan again and watch every check pass. Then tear it down.
 
 Every step is explained in `LESSON.md`, and every script is validated offline (`--selftest`) so the fix provably closes exactly what the scan flags.
@@ -43,11 +43,18 @@ Every step is explained in `LESSON.md`, and every script is validated offline (`
 | `HOMEWORK.md` | The week-1 co-build assignment. |
 | `foundation/` | The modular Terraform: VPC, KMS, IAM, S3, Secrets, CloudTrail, observability. |
 | `scan/` | `hwz-scan`, the scanner that identifies insecure structure (steps 2 and 4). |
-| `fix/` | `hwz-fix`, the remediation script that closes every finding (step 3). |
+| `fix/` | `hwz-fix`, the remediation script for the incident drill. |
+| `../tools/drift.py` | Does AWS still match your Terraform? Run it after every apply. |
 
 ## The loop, in one breath
 
+Run step 0 of `RUNBOOK.md` once first. Then, in a new terminal:
+
 ```bash
+cd ~/hwz-cloud-foundation/module-01-cloud-foundation
+source .venv/bin/activate
+export AWS_PROFILE=hwz-lab
+aws sso login --profile hwz-lab
 git config core.hooksPath .githooks          # turn on the secret-scan hook
 chmod +x ../.githooks/pre-commit              # Mac and Linux, run this line too
 cd foundation && terraform init
@@ -55,10 +62,11 @@ terraform apply -var-file=baseline.tfvars     # build the weak stack
 cd .. && python3 scan/scan.py                 # prove it insecure (FAIL)
 cd foundation && terraform apply -var-file=hardened.tfvars
 cd .. && python3 scan/scan.py                 # prove it secure (PASS)
+python3 ../tools/drift.py                     # prove it is what your code says (IN SYNC)
 cd foundation && terraform destroy -var-file=hardened.tfvars
 ```
 
-Full detail in `RUNBOOK.md`.
+Full detail in `RUNBOOK.md`. On Windows use `DEPLOY.md`.
 
 ---
 

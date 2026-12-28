@@ -2,11 +2,15 @@
 
 Cohort co-build. This is the model: I rebuild the course one module at a time from the cloud up, you run it that week as homework, we meet, and once it works clean for you I record it and we move to the next module. Your job this week is to be the first person to run the new foundation end to end and tell me where it fights you.
 
-Before you start: use an ISOLATED SANDBOX AWS account. Not production, not your employer's account. Nothing here runs an instance or a NAT gateway, so cost is close to zero, but destroy it when you finish anyway.
+Before you start: use an ISOLATED SANDBOX AWS account. Not production, not your employer's account. Nothing here runs an instance or a NAT gateway, so cost is close to zero, but destroy it when you finish anyway. Do step 0 of `RUNBOOK.md` once (clone, Python, login) before you begin. On Windows use `DEPLOY.md` for the PowerShell version of each command.
 
 ## 1. Build it
 
 ```bash
+cd ~/hwz-cloud-foundation/module-01-cloud-foundation
+source .venv/bin/activate
+export AWS_PROFILE=hwz-lab
+aws sso login --profile hwz-lab
 cd foundation
 terraform init
 terraform apply -var-file=baseline.tfvars
@@ -21,12 +25,20 @@ The baseline is wide open on purpose. Walk it and find every hole. For each one,
 Prompts to guide you, one per layer:
 
 - The endpoint security group. Who can reach it, and why is that bad?
-- The S3 data bucket. Three separate problems. Name them.
+- The S3 data bucket. The scanner reports two problems on it. Name them, then say why it does not report encryption or public access even though our code never set them.
 - The workload IAM role. What is the worst single action it is allowed to take?
 - The KMS key policy. Who can use the key?
 - CloudTrail. It is running. Why is a running trail not the same as useful evidence? Name at least two reasons.
 
-You should end up with roughly ten findings. Bring that list to the call.
+Then check yourself with the scanner. Expect 14 findings, 2 of them HIGH:
+
+```bash
+cd ..
+python3 scan/scan.py --project hwz --region us-east-1
+cd foundation
+```
+
+Bring that list to the call.
 
 ## 3. Harden it
 
@@ -42,7 +54,13 @@ Do not apply yet. Read the plan. For every changed line, match it to a finding f
 terraform apply -var-file=hardened.tfvars
 ```
 
-Re-walk the stack. Confirm each hole from step 2 is closed.
+Re-walk the stack. Confirm each hole from step 2 is closed. Then ask whether AWS is what your code says:
+
+```bash
+cd .. && python3 ../tools/drift.py && cd foundation
+```
+
+Expect `IN SYNC`. `terraform plan` alone can't tell you that. Be ready to say what it misses.
 
 ## 4. Tear it down
 
@@ -50,7 +68,7 @@ Re-walk the stack. Confirm each hole from step 2 is closed.
 terraform destroy -var-file=hardened.tfvars
 ```
 
-Confirm it destroys clean. If anything is left behind in the console, tell me, because a teardown that leaves resources is its own bug.
+The KMS key stays in `PendingDeletion` for seven days and does not bill. That is expected. Confirm the rest destroys clean. If anything is left behind in the console, tell me, because a teardown that leaves resources is its own bug.
 
 ## What to send me before the call
 

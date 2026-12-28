@@ -147,7 +147,7 @@ PAGE = """<!doctype html><html><head><meta charset="utf-8">
    const pass=j.exit_code===0;
    v.className="verdict "+(pass?"v-pass":"v-fail");
    v.textContent=pass
-     ? "\\u2714  PASS: no findings. Safe to apply. (exit 0)"
+     ? "\\u2714  PASS: no findings in what this gate checks. (exit 0)"
      : "\\u2716  BUILD FAILS: "+j.findings.length+" finding(s), "+j.highs+" HIGH. Never reaches an account. (exit 1)";
    document.getElementById("findings").innerHTML = j.findings.length
      ? j.findings.map(f=>'<div class="f '+(f.sev==="MEDIUM"?"med":f.sev==="LOW"?"low":"")+'">'

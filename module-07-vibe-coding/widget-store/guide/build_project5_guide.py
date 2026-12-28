@@ -217,7 +217,7 @@ def build():
                "the first line to that path.")
     y = d.code(y, [
         r"PS C:\Users\you> cd $HOME\hwz-cloud-foundation\module-07-vibe-coding\widget-store",
-        r"PS C:\Users\you\...\widget-store> .\start-lab.ps1",
+        r"PS ...\widget-store> powershell -ExecutionPolicy RemoteSigned -File .\start-lab.ps1",
     ])
     y = d.para(y, "Mac or Linux. Open a new terminal.")
     y = d.code(y, [
@@ -240,8 +240,8 @@ def build():
     ])
     y = d.para(y, "Every row says UP? Open http://127.0.0.1:5117 in your browser. If a row says "
                "down, the launcher prints the last lines of that process's log under the table. "
-               "When you finish the lab, stop everything with .\\start-lab.ps1 -Stop on Windows "
-               "or bash start-lab.sh --stop on Mac.")
+               "When you finish the lab, stop everything: the same Windows line with -Stop at "
+               "the end, or bash start-lab.sh --stop on Mac.")
     y = d.label(y - 2, "Capture for your portfolio")
     y = d.checkbox(y, "p1_capture_table", "Screenshot of the launcher table with all four rows UP")
 
@@ -261,8 +261,8 @@ def build():
         r"PS ...\widget-store> .venv\Scripts\python appscan\appscan.py weak\app.py",
         "[HIGH  ] secret-in-source         sk-widgetstore...",
         "[HIGH  ] secret-to-client         rendered into page script",
-        "[HIGH  ] identity-in-request      request . args . get ( \"role\"",
-        "[HIGH  ] sql-interpolation        119  132  214  284",
+        "[HIGH  ] identity-in-request      request . args . get ( \"user\"",
+        "[HIGH  ] sql-interpolation        119  132  284  214",
         "[HIGH  ] shell-from-request       337",
         "  ... 16 more findings ...",
         "NAKED. 21 gap(s)",
@@ -385,6 +385,7 @@ def build():
         r"PS ...\widget-store> .venv\Scripts\python appscan\appscan.py hardened\app.py",
         "PASS. No findings.",
         "21 checks ran, 0 gaps.",
+        "Files read: app.py, audit.py, waf.py, guardrails.py, seed.py",
         r"PS ...\widget-store> .venv\Scripts\python appscan\appscan.py hardened\admin.py",
         "PASS. No findings.",
     ])

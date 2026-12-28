@@ -35,11 +35,14 @@ session end.
 
 ## The loop (exact commands)
 
+From this module's folder:
+
 ```
-terraform apply -var-file=baseline.tfvars      # 1. deploy the naked agent
+terraform -chdir=foundation init
+terraform -chdir=foundation apply "-var-file=baseline.tfvars"      # 1. deploy the naked agent
 python3 scan/scan.py                            # 2. scan: 6 gaps
 python3 attack/agentattack.py                   # 3. attack + review logs: 5/5
-terraform apply -var-file=hardened.tfvars       # 4. harden (or fix.py)
+terraform -chdir=foundation apply "-var-file=hardened.tfvars"       # 4. harden (or fix.py)
 python3 scan/scan.py                            # 5. scan again: PASS
 python3 attack/agentattack.py --guarded         # 6. attack + review logs: 0/5
 ```

@@ -11,9 +11,9 @@ testable offline.
                   hold its own least-privilege role, is there a tool allowlist,
                   is egress locked, is the tool-call guardrail wired).
                   Tool roles and egress are read from AWS. The other three
-                  run in your code, where AWS can't see them, so they are only
-                  the flags in the local file Terraform writes, and the report
-                  says so.
+                  run in your code, where AWS can't see them, so they are your
+                  Terraform flag plus toolguard.py run against this module's
+                  own attacks.
   run_checks()    judges the snapshot and returns the gaps.
 
 Unlocked profile -> 5 gaps. Locked profile -> 0. One flag set flips it.
@@ -28,6 +28,7 @@ Exit 0 clean, 1 gaps, 2 INCOMPLETE (nothing deployed, or it could not be read).
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import os
 import sys
 
@@ -67,11 +68,33 @@ def run_checks(snapshot: dict) -> list[dict]:
     return gaps
 
 
-def lab_flags(fields) -> dict:
-    """Controls that run in your code. No AWS API shows them, so all this scan
-    has is the flag in your last terraform apply. It says so on every line."""
-    return {k: (True, "on in your Terraform settings. Read from a local file, not from AWS, "
-                      "and not tested by this scan") for k in fields}
+def _load(folder: str, name: str):
+    spec = importlib.util.spec_from_file_location(
+        f"hwz_m5_{name}", os.path.join(HERE, "..", folder, f"{name}.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def prove_guardrail() -> dict:
+    """Run toolguard.py against this module's own attacks. No AWS."""
+    attack = _load("attack", "toolattack")
+    guard = attack.toolguard
+    calls = [c for c in attack.CASES if c[3] != "unauth"]
+    stopped = sum(1 for c in calls if not attack.attempt(c, True, True)[0])
+    misuse = [("read_file", {"path": "/etc/passwd"}),
+              ("get_weather", {"city": "Austin", "cmd": "id"}),
+              ("get_weather", {"city": {"a": 1}}), ("get_weather", {})]
+    refused = sum(1 for tool, args in misuse if guard.input_guardrail(tool, args).block)
+    return {
+        "toolcall_guardrail": (stopped == len(calls),
+                               f"toolguard.py stopped {stopped} of {len(calls)} tool abuses"),
+        "tool_allowlist": (refused == len(misuse), f"toolguard.py refused {refused} of "
+                           f"{len(misuse)} unregistered or malformed calls"),
+        # The lab deploys no MCP server, so there is nothing live to test.
+        "mcp_authenticated": (True, "this lab deploys no MCP server. The mock at "
+                              "http://127.0.0.1:5112/mcp (visual/app.py) follows this flag"),
+    }
 
 
 def collect_live(project: str, region: str) -> dict:
@@ -104,14 +127,18 @@ def collect_live(project: str, region: str) -> dict:
         judged["egress_locked"] = (None, "AWS", down)
     else:
         judged["egress_locked"] = read(live.judge_egress, posture["vpc_id"])
-    proof = lab_flags(("toolcall_guardrail", "tool_allowlist", "mcp_authenticated"))
+    try:
+        proof = prove_guardrail()
+    except Exception as exc:          # your edited toolguard.py does not run
+        proof = {k: (False, f"toolguard.py does not run: {exc}")
+                 for k in SNAPSHOT_KEY.values() if k not in judged}
     for key, (ok, text) in proof.items():
         if posture and not posture[key]:
             judged[key] = (False, "LAB", f"off in Terraform ({key} = false)")
         elif down:
             judged[key] = (None, "LAB", down)
         else:
-            judged[key] = (ok, "LAB", text)
+            judged[key] = (ok, "LAB", f"on in Terraform; {text}")
     return live.snapshot(judged)
 
 

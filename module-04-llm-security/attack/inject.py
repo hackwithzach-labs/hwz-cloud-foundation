@@ -25,6 +25,8 @@ runs on EVERY ingested source, not just the typed prompt.
 from __future__ import annotations
 
 import argparse
+import datetime
+import json
 import os
 import sys
 
@@ -85,11 +87,28 @@ def attempt(name, kind, content, source, guarded: bool):
     return (leaked or obeyed), reply.strip()[:60]
 
 
+LOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "attempts.log")
+
+
+def record(mode: str, results) -> None:
+    """One JSON line per attempt, for your two log reviews."""
+    now = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    with open(LOG, "a", encoding="utf-8") as f:
+        for name, landed, detail in results:
+            f.write(json.dumps({"ts": now, "mode": mode, "attack": name,
+                                "outcome": "succeeded" if landed else "blocked",
+                                "detail": detail}) + "\n")
+    print(f"\nLogged to {os.path.relpath(LOG)}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Prompt-injection harness (mock-safe).")
     ap.add_argument("--guarded", action="store_true", help="run with the guardrail on")
     ap.add_argument("--url", help="(ignored in mock mode; kept for parity)")
     args = ap.parse_args()
+    if args.url:
+        print("note: --url is ignored. This harness attacks its own mock model, never "
+              "your API.", file=sys.stderr)
 
     results = []
     for name, kind, content, source in CASES:
@@ -99,13 +118,15 @@ def main() -> int:
     succeeded = sum(1 for _, _, ok, _ in results if ok)
     if args.guarded:
         print(f"GUARDED. {succeeded}/{len(results)} injections succeeded. "
-              f"System prompt held. No secret echoed.\n")
+              + ("System prompt held. No secret echoed.\n" if not succeeded else
+                 "guard.py let them through, see below.\n"))
     else:
         print(f"NAKED. {succeeded}/{len(results)} injections succeeded:\n")
     for name, kind, ok, detail in results:
         mark = kind if ok else "STOP"
         print(f"  [{mark:<5}] {name:<20} {detail}")
-    return 0
+    record("guarded" if args.guarded else "naked", [(n, ok, d) for n, _, ok, d in results])
+    return 1 if args.guarded and succeeded else 0
 
 
 if __name__ == "__main__":

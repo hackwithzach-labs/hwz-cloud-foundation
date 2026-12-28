@@ -105,6 +105,7 @@ module "tools" {
 module "agent" {
   source          = "./modules/agent"
   tool_least_priv = var.tool_least_priv
+  kill_switch     = var.kill_switch
   name_prefix     = local.name_prefix
 }
 

@@ -53,20 +53,12 @@ CARDS = [
      "requires_label": "no KMS key found for this project in this region",
      "name": "KMS", "chain": "keys and their policy",
      "why": "A customer-managed key with a strict policy. Encryption you do not control the key for is encryption someone else controls."},
-    {"key": "cloudtrail", "name": "CloudTrail", "chain": "the record itself",
+    {"key": "cloudtrail", "reads": "cloudtrails", "name": "CloudTrail", "chain": "the record itself",
      "why": "Multi-region, log-file validation, data events, KMS. If the trail is weak, every later chapter is investigating a fiction."},
 ]
 
-class FoundationLab(VisualLab):
-    def judge(self, snap):
-        """No findings over a service that was never read is not HARDENED."""
-        r = super().judge(snap)
-        if not r["total"] and r["untested"]:
-            r["verdict"] = "INCOMPLETE"
-        return r
 
-
-lab = FoundationLab(
+lab = VisualLab(
     scanner=scanner,
     chapter=8,
     pillar="Pillar: Cloud",

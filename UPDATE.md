@@ -1,6 +1,16 @@
-# Already have the course code? Get version 2026.12.3
+# Already have the course code? Get version 2026.12.4
 
-Do this before you start the Widget Store lab again. This version fixes:
+**Expect new findings.** A lab that got a `PASS` before can fail the scan now. The scanners read more than they did, and what they show is real. The fix is always in Terraform: apply your code again, or change the code and apply that.
+
+New in this version:
+
+- **Drift is a failed check.** You build these labs with Terraform only. `tools/drift.py` says `IN SYNC` when AWS matches your code and `DRIFT` when it doesn't. It finds what `terraform plan` never shows, like a policy attached to a role outside your code.
+- **Module 1:** the scan reads attached policies, IPv6 rules, every security group in the lab's VPC, stopped trails and failing flow logs. `fix.py` is now an incident drill. You harden with `terraform apply`.
+- **Module 3:** `detect.py` tests what each rule, filter and alarm really matches. This module now needs Terraform 1.7 or newer. `terraform version` shows yours.
+- **Module 6:** the kill switch is a Terraform variable. `HARDEN.md` has the two commands.
+- **Module 7:** the gate reads real plans, and the app scanner finds insecure lines it used to pass.
+
+If you skipped version 2026.12.3, do this before you start the Widget Store lab again. That version fixed:
 
 - **Widget Store (Project 5):** while the weak store was running, any website open in your browser could run commands on your computer. It now refuses requests that another website sends. Starting `weak/app.py` by hand now runs it on your computer only. Before, that opened it to everyone on your network. Every attack in the lab still works.
 - **The secret check:** on Mac and Linux it never ran. Step 3 turns it on and shows it working.
@@ -40,7 +50,7 @@ Windows (PowerShell):
 
 ```powershell
 cd $HOME\hwz-cloud-foundation
-git stash push -m "my edits before 2026.12.3" -- .githooks "module-0*/scan/*" "module-0*/fix/*" "module-0*/detect/*"
+git stash push -m "my edits before 2026.12.4" -- .githooks "module-0*/scan/*" "module-0*/fix/*" "module-0*/detect/*" "module-0*/guard/*" "module-0*/attack/*" "module-0*/visual/*"
 git pull --no-rebase --no-edit
 ```
 
@@ -48,7 +58,7 @@ Mac (Terminal):
 
 ```bash
 cd ~/hwz-cloud-foundation
-git stash push -m "my edits before 2026.12.3" -- .githooks "module-0*/scan/*" "module-0*/fix/*" "module-0*/detect/*"
+git stash push -m "my edits before 2026.12.4" -- .githooks "module-0*/scan/*" "module-0*/fix/*" "module-0*/detect/*" "module-0*/guard/*" "module-0*/attack/*" "module-0*/visual/*"
 git pull --no-rebase --no-edit
 ```
 
@@ -105,6 +115,7 @@ python module-03-observability-detection/detect/detect.py --selftest
 python module-04-llm-security/scan/scan.py --selftest
 python module-05-ai-apis-mcp/scan/scan.py --selftest
 python module-06-agentic-ai/scan/scan.py --selftest
+python tools/drift.py --selftest
 ```
 
 Mac (Terminal):
@@ -115,6 +126,7 @@ python3 module-03-observability-detection/detect/detect.py --selftest
 python3 module-04-llm-security/scan/scan.py --selftest
 python3 module-05-ai-apis-mcp/scan/scan.py --selftest
 python3 module-06-agentic-ai/scan/scan.py --selftest
+python3 tools/drift.py --selftest
 ```
 
 Each one ends with `selftest: PASS`.
@@ -147,14 +159,25 @@ python3 module-04-llm-security/scan/scan.py --project hwz --region us-east-1
 
 **A stack from Module 4, 5 or 6 is still up?** The scan can't give you a `PASS` until you run `terraform apply` once more in that module's `foundation` folder, with the same tfvars file as before. The new scan checks which account, region and stack it is reading.
 
-**Module 3:** scan again with `module-03-observability-detection/detect/detect.py` in the scan line. If it says the trail is switched off, someone changed it outside the code. Terraform puts it back. Run this in the `foundation` folder you deployed the trail from, with the tfvars file you used before, then scan again:
+**Module 3:** scan again with `module-03-observability-detection/detect/detect.py` in the scan line.
+
+**A finding you didn't have before?** Check for drift. Go to the folder of the module you deployed, and use the tfvars file you last applied:
+
+Windows (PowerShell):
 
 ```
-terraform plan -var-file=hardened.tfvars
-terraform apply -var-file=hardened.tfvars
+cd module-01-cloud-foundation
+python ..\tools\drift.py --var-file hardened.tfvars
 ```
 
-The plan shows what changed by hand. Build and repair the labs with Terraform only. The AWS console is for looking.
+Mac (Terminal):
+
+```
+cd module-01-cloud-foundation
+python3 ../tools/drift.py --var-file hardened.tfvars
+```
+
+`IN SYNC` means AWS is what your code says, so the hole is in the code: apply `hardened.tfvars`. `DRIFT` lists what was changed outside Terraform and prints the next step. Build and repair the labs with Terraform only. The AWS console is for looking.
 
 **Capstone:** if an apply ever stopped with an error, run it again until it says `Apply complete!`, then scan again.
 
@@ -190,4 +213,4 @@ git stash list
 git stash show -p 0
 ```
 
-**You downloaded a ZIP and have no git:** download the repo again and replace `module-07-vibe-coding`, the `detect` folder in Module 3, and the `scan` and `fix` folders in Modules 1, 4, 5 and 6. In Modules 4, 5 and 6 and the capstone also replace `main.tf` in `foundation`. Keep everything else in your `foundation` folders, because they hold the state of what you deployed.
+**You downloaded a ZIP and have no git:** download the repo again into a new folder. If you still have a lab deployed, destroy it from the old folder first, with the tfvars file you used. The state of what you deployed is in that folder, and the new copy can't see it. Then work from the new folder.

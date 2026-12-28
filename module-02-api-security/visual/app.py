@@ -43,8 +43,11 @@ CARDS = [
     {"key": "enforce-caps", "name": "Rate and Cost Caps", "chain": "how much they may spend",
      "why": "Per-token rate and cost limits. This is the control between a compromised key and a five-figure bill, and it is the one people add after the invoice arrives."},
     {"key": "structured-audit", "name": "Structured Audit Log", "chain": "what you can prove after",
-     "why": "One JSON line per request with fields you can filter on. This is what Chapter 10's metric filters count, prose in stderr is not evidence."},
+     "why": "One JSON line per request with fields you can filter on. This is what Chapter 10's metric filters count, prose in stderr is not evidence. A browser cannot read your terminal, so this card goes by the profile the API reports. The proof is the token_id=ghost line in the window where the API runs."},
 ]
+# With no API answering, three of these were never tested. Amber, not green.
+for c in CARDS:
+    c.update(requires="reachable", requires_label="the API did not answer, so this attack was never fired")
 
 lab = VisualLab(
     scanner=scanner,

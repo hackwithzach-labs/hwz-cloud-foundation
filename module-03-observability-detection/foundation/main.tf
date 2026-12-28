@@ -16,7 +16,7 @@
 ###############################################################################
 
 terraform {
-  required_version = ">= 1.5"
+  required_version = ">= 1.7" # import blocks with for_each
   required_providers {
     aws = { source = "hashicorp/aws", version = "~> 6.0" }
     # Packages the Lambda producer's source into a deployment zip at plan time,
@@ -99,6 +99,23 @@ module "producers" {
   container_producer   = var.container_producer
   ec2_producer         = var.ec2_producer
   instance_type        = var.instance_type
+}
+
+# If the Lambda ran while the account was blind, the service already made its log
+# group, and creating it again fails with ResourceAlreadyExistsException. Adopt
+# the group instead: same logs, and from now on retention and encryption are
+# yours. When the group does not exist this list is empty and nothing happens.
+data "aws_cloudwatch_log_groups" "lambda_made" {
+  log_group_name_prefix = "/aws/lambda/${local.name_prefix}-emitter"
+}
+
+import {
+  for_each = var.lambda_producer && var.log_delivery_enabled ? [
+    for n in data.aws_cloudwatch_log_groups.lambda_made.log_group_names : n
+    if n == "/aws/lambda/${local.name_prefix}-emitter"
+  ] : []
+  to = module.producers.aws_cloudwatch_log_group.lambda[0]
+  id = each.value
 }
 
 # --------------------------------------------------------------------------

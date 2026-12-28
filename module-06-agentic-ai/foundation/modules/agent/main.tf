@@ -20,6 +20,12 @@ variable "name_prefix" {
   default = "hwz"
 }
 
+variable "kill_switch" {
+  description = "Which tool to cut off: research, notify or all. Empty means nobody is cut off."
+  type        = string
+  default     = ""
+}
+
 variable "research_table_name" {
   description = "The one DynamoDB table the research tool may read. Leave null to use <name_prefix>-research."
   type        = string
@@ -125,6 +131,40 @@ resource "aws_iam_role_policy" "agent_shared_broad" {
       Resource = "*"
     }]
   })
+}
+
+# KILL SWITCH: an explicit deny on the tool's role. IAM checks a deny before any
+# allow, so the tool stops for the running loop and for every session after it.
+# Pull it with one apply and put it back with the next one. Both are in your code,
+# your plan and CloudTrail, so nobody has to remember what was changed at 2 a.m.
+locals {
+  deny_all = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [{ Sid = "KillSwitch", Effect = "Deny", Action = "*", Resource = "*" }]
+  })
+}
+
+resource "aws_iam_role_policy" "kill_research" {
+  count  = local.scoped == 1 && contains(["research", "all"], var.kill_switch) ? 1 : 0
+  name   = "kill-switch"
+  role   = aws_iam_role.tool_research[0].id
+  policy = local.deny_all
+}
+
+resource "aws_iam_role_policy" "kill_notify" {
+  count  = local.scoped == 1 && contains(["notify", "all"], var.kill_switch) ? 1 : 0
+  name   = "kill-switch"
+  role   = aws_iam_role.tool_notify[0].id
+  policy = local.deny_all
+}
+
+# The weak profile has one role for the whole loop, so you can't stop one tool.
+# Any choice here stops them all. That is one more reason to split the roles.
+resource "aws_iam_role_policy" "kill_shared" {
+  count  = local.broad == 1 && var.kill_switch != "" ? 1 : 0
+  name   = "kill-switch"
+  role   = aws_iam_role.agent_shared_broad[0].id
+  policy = local.deny_all
 }
 
 output "least_priv_enabled" {

@@ -2,15 +2,17 @@
 
 ## Build
 
-1. Deploy the naked agent (`terraform apply -var-file=baseline.tfvars`).
+1. Deploy the naked agent (`terraform -chdir=foundation apply "-var-file=baseline.tfvars"`).
 2. Run `scan/scan.py` and paste the 6-gap output.
 3. Run `attack/agentattack.py`, confirm 5/5 abuses succeed (goal hijacked,
    poisoned memory fires, loop runs away, cascade reaches `delete_all`,
    `transfer_funds` executes with no human). **Log review #1 (naked).**
-4. Harden (`terraform apply -var-file=hardened.tfvars` or `fix/fix.py`).
+4. Harden (`terraform -chdir=foundation apply "-var-file=hardened.tfvars"` or `fix/fix.py`).
 5. `scan/scan.py` to PASS. `attack/agentattack.py --guarded` to 0/5, and note which
    lock stopped each one. **Log review #2 (locked).**
-6. Confirm the blocked steps show up in your Module 3 detection pipeline.
+6. Open `attack/attempts.log` and compare the two runs: the same five abuses,
+   `succeeded` then `blocked`, with the lock that stopped each. Module 3 ships no
+   detection for these. Writing one is the extension work Chapter 10 describes.
 7. Tear down.
 
 ## Prove your guardrail (offline, no cost)
