@@ -114,7 +114,7 @@ def s3_data_events(resp, buckets=()):
     resp is the answer from get_event_selectors(). AWS keeps this setting in
     one of two lists, and a trail only ever uses one of them:
       EventSelectors          basic. What this lab's Terraform writes.
-      AdvancedEventSelectors  advanced. What you can get from the AWS console.
+      AdvancedEventSelectors  advanced. Written outside this lab's code: drift.
     Read one list only and a correct trail keeps failing the scan.
 
     "all" means every read and every write on each bucket in buckets.
