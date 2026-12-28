@@ -18,9 +18,15 @@ actions can add up to one irreversible one with no human in the way.
                   budget, do tools hold their own least-privilege roles, is
                   there a human approval gate for high-impact actions, and is
                   every step audited into the Ch10 SOC).
+                  The tool roles and the audit log group are read from AWS.
+                  The other controls run in your agent, where AWS can't see
+                  them, so they are only the flags in the local file
+                  Terraform writes, and the report says so.
   run_checks()    judges the snapshot and returns the gaps.
 
 Unlocked profile -> 6 gaps. Locked profile -> 0. One flag set flips it.
+
+Exit 0 clean, 1 gaps, 2 INCOMPLETE (nothing deployed, or it could not be read).
 
     python3 scan/scan.py --project hwz --region us-east-1
     python3 scan/scan.py --selftest
@@ -30,9 +36,12 @@ Unlocked profile -> 6 gaps. Locked profile -> 0. One flag set flips it.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import hwzlive as live  # noqa: E402
 
 CHECKS = [
     ("goal-lock", "HIGH",
@@ -66,38 +75,78 @@ SNAPSHOT_KEY = {
 
 
 def run_checks(snapshot: dict) -> list[dict]:
+    """A field that is None was not read: report() calls that INCOMPLETE."""
     gaps = []
     for key, sev, msg in CHECKS:
-        if not snapshot.get(SNAPSHOT_KEY[key], False):
+        state = snapshot.get(SNAPSHOT_KEY[key], False)
+        if not state and state is not None:
             gaps.append({"check": key, "severity": sev, "message": msg})
     return gaps
 
 
+def lab_flags(fields) -> dict:
+    """Controls that run in your code. No AWS API shows them, so all this scan
+    has is the flag in your last terraform apply. It says so on every line."""
+    return {k: (True, "on in your Terraform settings. Read from a local file, not from AWS, "
+                      "and not tested by this scan") for k in fields}
+
+
+def judge_audit(client, project: str, group: str):
+    """(True/False, evidence): does the log group the audit writes to exist?"""
+    names = [g["logGroupName"] for g in live.pages(
+        client("logs"), "describe_log_groups", "logGroups", logGroupNamePrefix=group)]
+    if group in names:
+        return True, f"log group {group} is up; the lab's mock agent writes nothing to it"
+    return False, f"log group {group} does not exist, so there is nowhere to audit to"
+
+
 def collect_live(project: str, region: str) -> dict:
-    """Read the real posture. In the lab this reads the posture file the
-    Terraform emits; on a real account you would extend this to describe the
-    agent runtime's goal handling, the memory store's guardrail, the step
-    limiter, each tool role, the approval queue, and the audit wiring via
-    boto3. Falls back to the unlocked posture."""
-    path = os.environ.get(
-        "HWZ_AGENT_POSTURE",
-        os.path.join(os.path.dirname(__file__), "posture.json"))
-    if os.path.exists(path):
-        with open(path) as f:
-            return json.load(f)
-    return {k: False for k in SNAPSHOT_KEY.values()}
+    """Read the real posture: tool roles and the audit log group from AWS, the
+    rest from the posture file Terraform writes, checked against the stack it
+    describes."""
+    path = os.environ.get("HWZ_AGENT_POSTURE", os.path.join(HERE, "posture.json"))
+    posture, why = live.read_posture(path, os.path.join(HERE, "..", "foundation"),
+                                     tuple(SNAPSHOT_KEY.values()), project, region)
+    judged, down = {}, why
+    try:
+        client = live.connect(region)
+        if posture:
+            live.confirm_stack(client, posture)
+    except live.NotRead as exc:
+        client, down = None, down or f"{exc}."
+
+    def read(judge, *args):
+        if client is None:
+            return None, "AWS", down
+        try:
+            ok, text = judge(client, project, *args)
+            return ok, "AWS", text
+        except live.NotRead as exc:
+            return None, "AWS", f"{exc}."
+
+    judged["tool_least_priv"] = read(live.judge_tool_roles)
+    if posture and not posture["run_audit"]:
+        judged["run_audit"] = (False, "LAB", "off in Terraform (run_audit = false)")
+    elif down:
+        judged["run_audit"] = (None, "AWS", down)
+    else:
+        judged["run_audit"] = read(judge_audit, posture.get("app_log_group") or "/hwz-lab/app")
+    proof = lab_flags(("goal_locked", "memory_guardrail", "step_budget", "hitl_approval"))
+    for key, (ok, text) in proof.items():
+        if posture and not posture[key]:
+            judged[key] = (False, "LAB", f"off in Terraform ({key} = false)")
+        elif down:
+            judged[key] = (None, "LAB", down)
+        else:
+            judged[key] = (ok, "LAB", text)
+    return live.snapshot(judged)
 
 
-def report(gaps: list[dict]) -> int:
-    if not gaps:
-        print("PASS. The goal is locked, memory is guarded, the loop is "
-              "bounded, tools are least-privilege, and a human gates every "
-              "irreversible action.")
-        return 0
-    print(f"NAKED. {len(gaps)} gap(s):\n")
-    for g in gaps:
-        print(f"  [{g['severity']:<6}] {g['check']:<17} {g['message']}")
-    return 1
+def report(gaps: list[dict], snap: dict) -> int:
+    return live.finish(gaps, snap, CHECKS, SNAPSHOT_KEY,
+                       "PASS. In AWS, every tool role holds only its own job. The goal lock, "
+                       "memory guard, step budget and human gate are on in your "
+                       "Terraform flags.")
 
 
 UNLOCKED = {k: False for k in SNAPSHOT_KEY.values()}
@@ -123,7 +172,8 @@ def main() -> int:
     args = ap.parse_args()
     if args.selftest:
         return selftest()
-    return report(run_checks(collect_live(args.project, args.region)))
+    snap = collect_live(args.project, args.region)
+    return report(run_checks(snap), snap)
 
 
 if __name__ == "__main__":
