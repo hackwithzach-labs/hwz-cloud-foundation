@@ -10,9 +10,15 @@ testable offline.
                   (is the MCP server authenticated and private, does each tool
                   hold its own least-privilege role, is there a tool allowlist,
                   is egress locked, is the tool-call guardrail wired).
+                  Tool roles and egress are read from AWS. The other three
+                  run in your code, where AWS can't see them, so they are only
+                  the flags in the local file Terraform writes, and the report
+                  says so.
   run_checks()    judges the snapshot and returns the gaps.
 
-Unlocked profile -> 5 gaps. Locked profile -> 0. One flag pair flips it.
+Unlocked profile -> 5 gaps. Locked profile -> 0. One flag set flips it.
+
+Exit 0 clean, 1 gaps, 2 INCOMPLETE (nothing deployed, or it could not be read).
 
     python3 scan/scan.py --project hwz --region us-east-1
     python3 scan/scan.py --selftest
@@ -22,9 +28,12 @@ Unlocked profile -> 5 gaps. Locked profile -> 0. One flag pair flips it.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import hwzlive as live  # noqa: E402
 
 CHECKS = [
     ("mcp-auth", "HIGH",
@@ -49,35 +58,67 @@ SNAPSHOT_KEY = {
 
 
 def run_checks(snapshot: dict) -> list[dict]:
+    """A field that is None was not read: report() calls that INCOMPLETE."""
     gaps = []
     for key, sev, msg in CHECKS:
-        if not snapshot.get(SNAPSHOT_KEY[key], False):
+        state = snapshot.get(SNAPSHOT_KEY[key], False)
+        if not state and state is not None:
             gaps.append({"check": key, "severity": sev, "message": msg})
     return gaps
 
 
+def lab_flags(fields) -> dict:
+    """Controls that run in your code. No AWS API shows them, so all this scan
+    has is the flag in your last terraform apply. It says so on every line."""
+    return {k: (True, "on in your Terraform settings. Read from a local file, not from AWS, "
+                      "and not tested by this scan") for k in fields}
+
+
 def collect_live(project: str, region: str) -> dict:
-    """Read the real posture. In the lab this reads the posture file the
-    Terraform emits; in a real account you would extend this to describe the
-    MCP endpoint's auth, each tool Lambda's role, the web ACL / egress rules,
-    and the guardrail wiring via boto3. Falls back to the unlocked posture."""
-    path = os.environ.get("HWZ_MCP_POSTURE",
-                          os.path.join(os.path.dirname(__file__), "posture.json"))
-    if os.path.exists(path):
-        with open(path) as f:
-            return json.load(f)
-    return {k: False for k in SNAPSHOT_KEY.values()}
+    """Read the real posture: tool roles and egress from AWS, the rest from the
+    posture file Terraform writes, checked against the stack it describes."""
+    path = os.environ.get("HWZ_MCP_POSTURE", os.path.join(HERE, "posture.json"))
+    posture, why = live.read_posture(path, os.path.join(HERE, "..", "foundation"),
+                                     tuple(SNAPSHOT_KEY.values()), project, region)
+    judged, down = {}, why
+    try:
+        client = live.connect(region)
+        if posture:
+            live.confirm_stack(client, posture)
+    except live.NotRead as exc:
+        client, down = None, down or f"{exc}."
+
+    def read(judge, *args):
+        if client is None:
+            return None, "AWS", down
+        try:
+            ok, text = judge(client, project, *args)
+            return ok, "AWS", text
+        except live.NotRead as exc:
+            return None, "AWS", f"{exc}."
+
+    judged["tool_least_priv"] = read(live.judge_tool_roles)
+    if posture and not posture["egress_locked"]:
+        judged["egress_locked"] = (False, "LAB", "off in Terraform (egress_locked = false)")
+    elif down:
+        judged["egress_locked"] = (None, "AWS", down)
+    else:
+        judged["egress_locked"] = read(live.judge_egress, posture["vpc_id"])
+    proof = lab_flags(("toolcall_guardrail", "tool_allowlist", "mcp_authenticated"))
+    for key, (ok, text) in proof.items():
+        if posture and not posture[key]:
+            judged[key] = (False, "LAB", f"off in Terraform ({key} = false)")
+        elif down:
+            judged[key] = (None, "LAB", down)
+        else:
+            judged[key] = (ok, "LAB", text)
+    return live.snapshot(judged)
 
 
-def report(gaps: list[dict]) -> int:
-    if not gaps:
-        print("PASS. Every tool holds only its own privilege. "
-              "The MCP server is private and authenticated.")
-        return 0
-    print(f"NAKED. {len(gaps)} gap(s):\n")
-    for g in gaps:
-        print(f"  [{g['severity']:<6}] {g['check']:<18} {g['message']}")
-    return 1
+def report(gaps: list[dict], snap: dict) -> int:
+    return live.finish(gaps, snap, CHECKS, SNAPSHOT_KEY,
+                       "PASS. In AWS, every tool role holds only its own job. "
+                       "The other locks are on in your Terraform flags.")
 
 
 UNLOCKED = {k: False for k in SNAPSHOT_KEY.values()}
@@ -102,7 +143,8 @@ def main() -> int:
     args = ap.parse_args()
     if args.selftest:
         return selftest()
-    return report(run_checks(collect_live(args.project, args.region)))
+    snap = collect_live(args.project, args.region)
+    return report(run_checks(snap), snap)
 
 
 if __name__ == "__main__":
