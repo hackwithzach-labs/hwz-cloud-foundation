@@ -40,8 +40,8 @@ hardened, adds the tools, and emits the posture file. `baseline.tfvars` /
 
 ## `fix/fix.py`: hwz-harden
 
-The live-account partner: locks the MCP + tool layer and records the posture.
-Idempotent.
+Runs the hardened apply on the stack you already have up, and says what it did
+and did not change. It never writes the posture file itself. Idempotent.
 
 ## Where it plugs in
 
