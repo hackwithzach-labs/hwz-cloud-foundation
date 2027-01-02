@@ -31,7 +31,7 @@ Every project and pillar in this program, cloud and AI alike, follows the same f
 
 1. Deploy the insecure stack. The code is explained, so you understand how it works and why it is insecure.
 2. Run the scan script to identify the insecure structure. You can run it as many times as you want, and the code is explained so you understand exactly how it detects each problem.
-3. Run the fix script to remediate the findings. Repeatable and idempotent, and the code is explained so you understand exactly how each fix works.
+3. Harden it in the code, never by hand in the console. In Modules 1, 3, 4, 5, 6 and 8 you read the plan, then run `terraform apply` with `hardened.tfvars`. Module 2 restarts its API with the hardened profile, and Module 7 uses the version written from the hardened prompt. `fix/fix.py` runs that apply for you in Modules 4, 5 and 6. In Module 1 it changes AWS directly and leaves your Terraform behind, so it is only for the incident drill, step 6 of that module's `RUNBOOK.md`.
 4. Run the same scan script from step 2 again. Every check now passes.
 
 Two guarantees hold for every project. Everything is explained, in a `LESSON.md` and in commented scripts. And everything is validated before you touch AWS: each project's scanner, and every script that judges a result, ships with an offline `--selftest`, so you are never running unproven code against your account.
